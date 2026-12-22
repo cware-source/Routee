@@ -213,6 +213,7 @@ body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-tem
 .racts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
 .racts button { flex: 1; border-radius: 10px; padding: 9px 8px; font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .racts button.rview { flex: 1 1 100%; background: #e3f5ec; border-color: #e3f5ec; color: #1f8a5b; }
+.racts button:disabled { opacity: .55; cursor: default; }
 .racts button.pri { background: var(--sky); border-color: var(--sky); color: #fff; }
 .rpick { padding: 0 12px 12px; }
 .rpick .rpt { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
@@ -1147,8 +1148,8 @@ function renderResults(mapMove) {
         '<div class="rhead" data-ri="' + i + '"><span class="rn' + (has ? " have" : "") + '">' + (i + 1) + '</span><div class="rbody"><div class="rt">' + esc(r.name || "선택한 위치") + (cat ? '<span class="tag">' + esc(cat) + '</span>' : "") + '</div>' + badge + (r.addr ? '<div class="ra">' + esc(r.addr) + '</div>' : "") + '</div></div>';
       if (sel) {
         out += '<div class="racts">' + (has
-          ? '<button type="button" data-act="rs-save" data-i="' + i + '">담아두기</button><button type="button" class="pri" data-act="rs-pick" aria-expanded="' + !!R.pick + '">다른 일차에도 추가 ▾</button><button type="button" class="rview" data-act="rs-view" data-i="' + i + '">일정에서 보기</button>'
-          : '<button type="button" data-act="rs-save" data-i="' + i + '">담아두기</button><button type="button" class="pri" data-act="rs-pick" aria-expanded="' + !!R.pick + '">일정에 추가 ▾</button>') + '</div>';
+          ? '<button type="button" data-act="rs-save" data-i="' + i + '"' + (inf.saved ? ' disabled' : "") + '>' + (inf.saved ? "✓ 담아둠" : "담아두기") + '</button><button type="button" class="pri" data-act="rs-pick" aria-expanded="' + !!R.pick + '">다른 일차에도 추가 ▾</button><button type="button" class="rview" data-act="rs-view" data-i="' + i + '">일정에서 보기</button>'
+          : '<button type="button" data-act="rs-save" data-i="' + i + '"' + (inf.saved ? ' disabled' : "") + '>' + (inf.saved ? "✓ 담아둠" : "담아두기") + '</button><button type="button" class="pri" data-act="rs-pick" aria-expanded="' + !!R.pick + '">일정에 추가 ▾</button>') + '</div>';
         if (R.pick) {
           var ds = sortedDays();
           out += '<div class="rpick">' + (ds.length
@@ -1242,6 +1243,8 @@ function guessCat(c) {
 }
 function saveCandidate(c) {
   if (!c || roGuard()) return;
+  var dup = inItinerary(c).saved;
+  if (dup) { toast("이미 담아둔 장소예요."); return; }
   ensureSaved();
   var o = stops.reduce(function (m, q) { return q.day === SAVED ? Math.max(m, +q.o || 0) : m; }, 0) + 1, id = newId("s");
   stops.push({ id: id, day: SAVED, s: "", e: "", n: c.name || c.addr || "선택한 위치", c: guessCat(c) || "관광", a: guessArea(c), m: "", mv: "도보", mm: 0, md: 0, g: "", lat: c.lat, lng: c.lng, o: o });
