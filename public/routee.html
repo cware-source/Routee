@@ -210,8 +210,9 @@ body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-tem
 .rbody .rt { font-weight: 700; font-size: 14.5px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .rbody .ra { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .rbadge { display: inline-block; margin-top: 4px; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 5px; background: #e3f5ec; color: #1f8a5b; }
-.racts { display: flex; gap: 8px; padding: 0 12px 12px; }
+.racts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
 .racts button { flex: 1; border-radius: 10px; padding: 9px 8px; font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.racts button.rview { flex: 1 1 100%; background: #e3f5ec; border-color: #e3f5ec; color: #1f8a5b; }
 .racts button.pri { background: var(--sky); border-color: var(--sky); color: #fff; }
 .rpick { padding: 0 12px 12px; }
 .rpick .rpt { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
@@ -337,7 +338,7 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
 <div class="wrap">
   <header class="topbar">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#c8ecd9"/><path d="M20 8.5c-5 0-9 3.8-9 8.7 0 6.3 9 15.3 9 15.3s9-9 9-15.3c0-4.9-4-8.7-9-8.7z" fill="#fff"/><circle cx="20" cy="17.2" r="3.6" fill="#e2564c"/></svg>
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#e8f4fb"/><g transform="translate(6.4 1.5) scale(.8)"><path d="M32 6c-8.5 0-15 6.4-15 14.6 0 10.5 15 25.4 15 25.4s15-14.9 15-25.4C47 12.4 40.5 6 32 6z" fill="#2f8fd8"/><circle cx="32" cy="20.5" r="6" fill="#fff"/></g><path d="M12 55C20 55 20 47 29 49S42 57 51 51" fill="none" stroke="#2f8fd8" stroke-width="4" stroke-linecap="round" stroke-dasharray="0.1 8"/><circle cx="11" cy="55" r="4" fill="#7fa88f"/><circle cx="52" cy="51" r="4" fill="#2f8fd8"/></svg>
       <button class="tripbtn" id="btn-grp" type="button" title="그룹 코드 / 공유"><span id="grp-lbl">그룹</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
     </div>
     <div class="range" id="range" hidden></div>
@@ -627,7 +628,7 @@ function diffNow() {
   return o;
 }
 function isEmptyDiff(o) { return !o.days.length && !o.stops.length && !o.delDays.length && !o.delStops.length; }
-function setBadge() { var g = curGroup(); document.body.classList.toggle("ro", isRO()); if (view) { $("grp-lbl").textContent = "👀 " + (view.name || "공유받은 일정") + " · 나가기"; return; } if (g) $("grp-lbl").textContent = (g.name || g.code) + (isRO() ? " 🔒" : sync.on ? " ☁" : ""); }
+function setBadge() { var g = curGroup(); document.body.classList.toggle("ro", isRO()); if (view) { $("grp-lbl").textContent = "👀 " + (view.name || "공유받은 일정") + " · 나가기"; return; } if (g) $("grp-lbl").textContent = (g.name || g.code) + (isRO() ? " 🔒" : ""); }
 function syncUrl() { return "/api/routee/" + encodeURIComponent(grp.cur); }
 function busyUI() { return $("dlg").open || $("mdlg").open || $("ddlg").open || $("cfm").open || state.adding || (typeof drag !== "undefined" && drag); }
 function syncPull(first) {
@@ -1146,7 +1147,7 @@ function renderResults(mapMove) {
         '<div class="rhead" data-ri="' + i + '"><span class="rn' + (has ? " have" : "") + '">' + (i + 1) + '</span><div class="rbody"><div class="rt">' + esc(r.name || "선택한 위치") + (cat ? '<span class="tag">' + esc(cat) + '</span>' : "") + '</div>' + badge + (r.addr ? '<div class="ra">' + esc(r.addr) + '</div>' : "") + '</div></div>';
       if (sel) {
         out += '<div class="racts">' + (has
-          ? '<button type="button" data-act="rs-pick" aria-expanded="' + !!R.pick + '">다른 일차에도 추가 ▾</button><button type="button" class="pri" data-act="rs-view" data-i="' + i + '">일정에서 보기</button>'
+          ? '<button type="button" data-act="rs-save" data-i="' + i + '">담아두기</button><button type="button" class="pri" data-act="rs-pick" aria-expanded="' + !!R.pick + '">다른 일차에도 추가 ▾</button><button type="button" class="rview" data-act="rs-view" data-i="' + i + '">일정에서 보기</button>'
           : '<button type="button" data-act="rs-save" data-i="' + i + '">담아두기</button><button type="button" class="pri" data-act="rs-pick" aria-expanded="' + !!R.pick + '">일정에 추가 ▾</button>') + '</div>';
         if (R.pick) {
           var ds = sortedDays();
