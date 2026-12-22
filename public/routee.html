@@ -96,6 +96,10 @@ body.hide-map .mapcol { display: none; }
 body.hide-map .grid { grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr); grid-template-areas: "tl sv"; }
 body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tl"; }
 .tlpanel { padding: 16px 18px 18px; }
+.sv.pressing { transform: scale(.975); }
+.tlpanel.dropready { outline: 2.5px dashed var(--sky); outline-offset: -4px; }
+.sv.lifted { opacity: .35; border-style: dashed; }
+.sv { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 .dayhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .dh-l { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
@@ -247,6 +251,16 @@ body.ro #btn-day, body.ro #btn-stop, body.ro #quick, body.ro [data-act="edit"], 
 .toast button { background: none; border: 0; color: var(--paper); text-decoration: underline; cursor: pointer; padding: 0; font-weight: 700; }
 
 body.ro .searchrow, body.ro [data-act="sv-add"], body.ro [data-act="save-place"] { display: none !important; }
+/* 큰 화면: 페이지 전체는 스크롤되지 않고, 일정·담아둔 장소·지도가 같은 높이로 각자 스크롤됩니다. */
+@media (min-width: 1200px) {
+  .wrap { height: 100vh; min-height: 640px; display: flex; flex-direction: column; padding-bottom: 16px; }
+  .grid { flex: 1; min-height: 0; align-items: stretch; }
+  .tlcol, .savedcol, .mapcol { position: static; height: 100%; min-height: 0; }
+  .tlcol { display: flex; }
+  .tlpanel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .tlscroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 2px 8px 0; overscroll-behavior: contain; }
+  .svpanel { height: 100%; }
+}
 @media (min-width: 901px) and (max-width: 1199px) {
   .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "tl mp" "sv mp"; }
   .savedcol { position: static; height: auto; }
@@ -323,7 +337,7 @@ body.ro .searchrow, body.ro [data-act="sv-add"], body.ro [data-act="save-place"]
 
   <div class="grid">
     <main class="tlcol">
-      <section class="panel tlpanel">
+      <section class="panel tlpanel" id="tlpanel">
         <div class="dayhead">
           <div class="dh-l">
             <span class="dbadge" id="day-badge" hidden></span>
@@ -335,8 +349,10 @@ body.ro .searchrow, body.ro [data-act="sv-add"], body.ro [data-act="save-place"]
           </div>
         </div>
         <div class="stats" id="stats"></div>
-        <div class="tlwrap"><ol class="tl" id="tl"></ol><div class="dropline" id="dropline" hidden></div></div>
-        <button class="quick" id="quick" type="button">+ 이 날짜에 일정 추가</button>
+        <div class="tlscroll" id="tlscroll">
+          <div class="tlwrap"><ol class="tl" id="tl"></ol><div class="dropline" id="dropline" hidden></div></div>
+          <button class="quick" id="quick" type="button">+ 이 날짜에 일정 추가</button>
+        </div>
       </section>
     </main>
 
@@ -759,12 +775,13 @@ function makeFallback() {
     for (var t = Math.ceil((cy - H / 2 / s) / step) * step; t < cy + H / 2 / s; t += step) out.push('<line x1="0" y1="' + Y(t) + '" x2="' + W + '" y2="' + Y(t) + '" stroke="var(--map-grid)"/>');
     if (empty) out.push('<text x="' + W / 2 + '" y="' + (H / 2 + 80) + '" text-anchor="middle" fill="var(--muted)" font-size="14">' + (state.adding ? "장소를 검색하거나 지도를 눌러 위치를 고르세요" : "좌표가 있는 일정이 없습니다") + '</text>');
     if (list.length > 1) {
-      var path = list.map(function (q, i) { return (i ? "L" : "M") + X(q.lng).toFixed(1) + " " + Y(q.lat).toFixed(1); }).join(" ");
-      out.push('<path d="' + path + '" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="7 6" stroke-linecap="round" opacity=".55"/>');
+      var path = list.map(function (q, i) { return (i ? "L" : "M") + X(q.lng).toFixed(1) + " " + Y(q.lat).toFixed(1); }).join(" "), rc = dayColor(state.day);
+      out.push('<path d="' + path + '" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>');
+      out.push('<path d="' + path + '" fill="none" stroke="' + rc + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>');
       for (var i = 1; i < list.length; i++) {
         var a1 = list[i - 1], b1 = list[i], mx = (X(a1.lng) + X(b1.lng)) / 2, my = (Y(a1.lat) + Y(b1.lat)) / 2;
         var ang = Math.atan2(Y(b1.lat) - Y(a1.lat), X(b1.lng) - X(a1.lng)) * 180 / Math.PI;
-        out.push('<path d="M-5 -5 L5 0 L-5 5 Z" transform="translate(' + mx + ' ' + my + ') rotate(' + ang + ')" fill="var(--ink)" opacity=".7"/>');
+        out.push('<path d="M-6 -6 L6 0 L-6 6 Z" transform="translate(' + mx + ' ' + my + ') rotate(' + ang + ')" fill="' + rc + '" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>');
       }
     }
     if (meOn) {
@@ -859,11 +876,12 @@ function makeGoogle() {
       m.addListener("click", function () { if (!state.adding) selectSaved(q.id, true); });
       overlays.push(m);
     });
+    var rc = dayColor(state.day);
     for (var i = 1; i < list.length; i++) {
-      overlays.push(new google.maps.Polyline({ map: map, clickable: false, strokeOpacity: 0,
-        path: [{ lat: list[i - 1].lat, lng: list[i - 1].lng }, { lat: list[i].lat, lng: list[i].lng }],
-        icons: [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 0.55, strokeColor: "#1f3a4a", scale: 3 }, offset: "0", repeat: "14px" },
-                { icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 3, fillColor: "#1f3a4a", fillOpacity: 0.75, strokeWeight: 0 }, offset: "50%" }] }));
+      var seg = [{ lat: list[i - 1].lat, lng: list[i - 1].lng }, { lat: list[i].lat, lng: list[i].lng }];
+      overlays.push(new google.maps.Polyline({ map: map, clickable: false, path: seg, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeWeight: 9, zIndex: 1 }));
+      overlays.push(new google.maps.Polyline({ map: map, clickable: false, path: seg, strokeColor: rc, strokeOpacity: 1, strokeWeight: 5, zIndex: 2,
+        icons: [{ icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 3.4, fillColor: rc, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 }, offset: "50%" }] }));
     }
     if (meOn) {
       overlays.push(new google.maps.Circle({ map: map, center: { lat: me.lat, lng: me.lng }, radius: Math.max(me.acc || 0, 15), fillColor: "#2f7de1", fillOpacity: 0.12, strokeWeight: 0, clickable: false }));
@@ -1391,6 +1409,38 @@ function dropStop(id, k) {
   if (ids.join() === list.map(function (q) { return q.id; }).join()) return;
   reorderDay(dayId, ids, id);
 }
+/* 담아둔 장소를 끌어서 일정에 넣기: 놓은 자리(k)에 들어가고, 그 뒤 일정은 한 칸씩 뒤 시간대로 밀립니다. 날짜 탭에 놓으면 그날 맨 끝에 들어갑니다. */
+function dropSaved(id, k, over) {
+  var p = stops.find(function (s) { return s.id === id; });
+  if (!p || p.day !== SAVED || roGuard()) return;
+  var dayId = over || state.day;
+  if (!dayId || !dayOf(dayId)) { toast("먼저 날짜를 추가해 주세요."); return; }
+  var snap = snapshot(), ep = ++routeEpoch, list = dayStops(dayId);
+  if (over) k = list.length;
+  k = Math.max(0, Math.min(k, list.length));
+  var last = list[list.length - 1], defS = last ? (last.e || last.s) : "10:00";
+  if (toMin(defS) === null) defS = "10:00";
+  p.day = dayId; p.s = defS; p.e = fromMin(toMin(defS) + 60); p.mm = 0; p.md = 0;
+  var byId = {}, prevOf = {};
+  list.forEach(function (q, i) { byId[q.id] = q; prevOf[q.id] = i ? list[i - 1].id : null; });
+  byId[id] = p; prevOf[id] = list.length ? list[list.length - 1].id : null;
+  var slots = list.map(function (q) { return q.s; }).concat([p.s]);
+  var ids = list.map(function (q) { return q.id; }); ids.splice(k, 0, id);
+  var next = ids.map(function (x) { return byId[x]; });
+  next.forEach(function (q, i) {
+    var len = q.e ? Math.max(0, toMin(q.e) - toMin(q.s)) : null;
+    q.s = slots[i]; q.e = len === null ? "" : fromMin(toMin(q.s) + len); q.o = i + 1;
+  });
+  next.forEach(function (q, i) {
+    if (!i) { if (q.id === id) { q.mm = 0; q.md = 0; } return; }
+    if (q.id === id || next[i - 1].id !== prevOf[q.id]) refreshTravel(next[i - 1], q, dayId, ep);
+  });
+  state.day = dayId; state.sel = id; save(); refresh();
+  var bad = conflictCount(dayStops(dayId)), undo = function () { restoreSnap(snap); };
+  var msg = "‘" + p.n + "’을(를) " + dayNo(dayId) + "일차에 넣었어요.";
+  if (bad) toast(msg + " 시간이 겹치는 곳이 " + bad + "곳 있어요.", "되돌리기", undo, "시간 정리", function () { fixTimes(dayId); });
+  else toast(msg, "되돌리기", undo);
+}
 /* 겹치는 일정을 뒤로 밀어서 정리: 앞 일정이 끝나기 전에 시작하는 일정만, 앞 일정 끝 + 이동 시간으로 순서대로 늦춥니다. */
 function fixTimes(dayId) {
   if (isRO()) return;
@@ -1436,7 +1486,7 @@ function dragEnd() {
   if (drag.el) drag.el.classList.remove("pressing", "lifted");
   $("dropline").hidden = true;
   Array.prototype.forEach.call(document.querySelectorAll(".tk.droptarget"), function (t) { t.classList.remove("droptarget"); });
-  document.body.classList.remove("dragging");
+  document.body.classList.remove("dragging"); $("tlpanel").classList.remove("dropready");
   drag = null;
 }
 function positionGhost() { drag.ghost.style.transform = "translate(" + (drag.x - drag.offX) + "px," + (drag.y - drag.offY) + "px) rotate(1.2deg)"; }
@@ -1444,10 +1494,11 @@ function startDrag() {
   if (!drag || drag.active) return;
   drag.active = true; clearTimeout(drag.pressT); clearTimeout(drag.timer);
   var el = drag.el, src = drag.mode === "stop" ? el.querySelector(".note") : el, r = src.getBoundingClientRect();
+  if (drag.mode === "saved") $("tlpanel").classList.add("dropready");
   drag.offX = drag.x - r.left; drag.offY = drag.y - r.top;
   var g = src.cloneNode(true);
   g.removeAttribute("id"); g.classList.add("dragghost"); g.style.width = r.width + "px";
-  if (drag.mode === "stop") g.style.setProperty("--c", el.style.getPropertyValue("--c"));
+  if (drag.mode !== "day") g.style.setProperty("--c", el.style.getPropertyValue("--c"));
   document.body.appendChild(g); drag.ghost = g;
   el.classList.remove("pressing"); el.classList.add("lifted");
   document.body.classList.add("dragging");
@@ -1456,13 +1507,28 @@ function startDrag() {
   positionGhost(); updateTarget();
   rafId = requestAnimationFrame(tick);
 }
+function overTab() {
+  var over = null;
+  Array.prototype.forEach.call(document.querySelectorAll(".tk:not(.add):not(.dragghost)"), function (t) {
+    var r = t.getBoundingClientRect();
+    var hit = t.dataset.day !== drag.id && drag.x >= r.left && drag.x <= r.right && drag.y >= r.top - 24 && drag.y <= r.bottom + 24;
+    t.classList.toggle("droptarget", hit);
+    if (hit) over = t.dataset.day;
+  });
+  return over;
+}
 function updateTarget() {
   var dl = $("dropline");
-  if (drag.mode === "stop") {
+  if (drag.mode === "stop" || drag.mode === "saved") {
     var items = Array.prototype.filter.call($("tl").querySelectorAll(".stop"), function (li) { return li !== drag.el; });
     var k = 0;
     items.forEach(function (li) { var r = li.getBoundingClientRect(); if (drag.y > r.top + r.height / 2) k++; });
     drag.k = k;
+    if (drag.mode === "saved") {
+      var tab = overTab(), pr = $("tlpanel").getBoundingClientRect();
+      drag.over = tab; drag.valid = !!tab || (drag.x >= pr.left && drag.x <= pr.right && drag.y >= pr.top && drag.y <= pr.bottom);
+      if (!drag.valid || tab) { dl.hidden = true; return; }
+    }
     if (!items.length) { dl.hidden = true; return; }
     var wrap = dl.parentNode.getBoundingClientRect(), ref;
     if (k === 0) ref = items[0].getBoundingClientRect().top;
@@ -1484,13 +1550,15 @@ function updateTarget() {
 function tick() {
   if (!drag || !drag.active) return;
   var edge = 70;
-  if (drag.mode === "stop") {
-    var top = 0;
-    if (window.innerWidth <= 900) { var mc = document.querySelector(".mapcol"); if (mc) top = Math.max(0, mc.getBoundingClientRect().bottom); }
+  if (drag.mode === "stop" || drag.mode === "saved") {
+    var top = 0, bottom = window.innerHeight, sc = window.matchMedia("(min-width:1200px)").matches ? $("tlscroll") : null, sr = null;
+    if (sc) { sr = sc.getBoundingClientRect(); top = sr.top; bottom = sr.bottom; }
+    else if (window.innerWidth <= 900) { var mc = document.querySelector(".mapcol"); if (mc) top = Math.max(0, mc.getBoundingClientRect().bottom); }
     var dy = 0;
     if (drag.y < top + edge) dy = -Math.min(30, Math.ceil((top + edge - drag.y) / 5));
-    else if (drag.y > window.innerHeight - edge) dy = Math.min(30, Math.ceil((drag.y - (window.innerHeight - edge)) / 5));
-    if (dy) { window.scrollBy(0, dy); updateTarget(); }
+    else if (drag.y > bottom - edge) dy = Math.min(30, Math.ceil((drag.y - (bottom - edge)) / 5));
+    if (sr && (drag.x < sr.left || drag.x > sr.right)) dy = 0;
+    if (dy) { if (sc) sc.scrollTop += dy; else window.scrollBy(0, dy); updateTarget(); }
   } else {
     var nav = $("days"), nr = nav.getBoundingClientRect(), dx = 0;
     if (drag.x < nr.left + 50) dx = -10; else if (drag.x > nr.right - 50) dx = 10;
@@ -1501,18 +1569,18 @@ function tick() {
 function finishDrop() {
   var d = drag; if (!d) return;
   justDragged = true; setTimeout(function () { justDragged = false; }, 80);
-  var mode = d.mode, id = d.id, k = d.k, over = d.over;
+  var mode = d.mode, id = d.id, k = d.k, over = d.over, valid = d.valid;
   dragEnd();
-  if (mode === "stop") dropStop(id, k); else dropDay(id, over);
+  if (mode === "stop") dropStop(id, k); else if (mode === "saved") { if (valid) dropSaved(id, k, over); } else dropDay(id, over);
 }
 function initDrag() {
   document.addEventListener("pointerdown", function (e) {
     if (drag || state.adding || state.cat || isRO() || (e.pointerType === "mouse" && e.button !== 0)) return;
-    var tk = e.target.closest(".tk:not(.add)"), li = tk ? null : e.target.closest(".stop");
-    if (!tk && !li) return;
-    if (li && e.target.closest("a, button")) return;
-    var el = tk || li;
-    drag = { mode: tk ? "day" : "stop", el: el, id: tk ? tk.dataset.day : li.dataset.id, pid: e.pointerId,
+    var tk = e.target.closest(".tk:not(.add)"), li = tk ? null : e.target.closest(".stop"), sv = (tk || li) ? null : e.target.closest(".sv");
+    if (!tk && !li && !sv) return;
+    if ((li || sv) && e.target.closest("a, button")) return;
+    var el = tk || li || sv;
+    drag = { mode: tk ? "day" : (li ? "stop" : "saved"), el: el, id: tk ? tk.dataset.day : (li ? li.dataset.id : sv.dataset.sid), pid: e.pointerId,
              sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, active: false, k: 0, over: null, pt: e.pointerType };
     drag.pressT = setTimeout(function () { if (drag && !drag.active) el.classList.add("pressing"); }, 120);
     drag.timer = setTimeout(startDrag, HOLD_MS);
