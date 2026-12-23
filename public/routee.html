@@ -492,6 +492,7 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
   <form id="gsform" method="dialog">
     <h2>그룹 공유</h2>
     <div class="gbox"><div class="gname" id="gs-name"></div><div class="gcode" id="gs-code"></div></div>
+    <label class="f" id="gs-rn">그룹 이름 (바꾸면 모든 기기에 반영돼요)<input id="gs-nm" class="field" type="text" maxlength="30" autocomplete="off" placeholder="예: 후쿠오카 3박4일"></label>
     <p class="gsub"><b>일정만 보내기</b>: 보기 전용 링크예요. 받는 사람은 수정할 수 없고, 그룹 코드와 메모는 전달되지 않아요.<br><b>그룹 초대</b>: 그룹 코드가 들어 있어 받는 사람도 함께 수정할 수 있어요.</p>
     <textarea id="gs-link" class="field" rows="4" readonly hidden></textarea>
     <div class="warn" id="gs-warn" role="alert"></div>
@@ -1735,7 +1736,7 @@ function enterAndClose(code, name, seed) {
 }
 function openShare() {
   var g = curGroup(); if (!g) { openGate(false); return; }
-  $("gs-link").hidden = true; $("gs-name").textContent = g.name || "내 그룹"; $("gs-code").textContent = g.code; gwarn("gs-warn", "");
+  $("gs-link").hidden = true; $("gs-name").textContent = g.name || "내 그룹"; $("gs-nm").value = g.name || ""; $("gs-rn").hidden = isRO(); $("gs-code").textContent = g.code; gwarn("gs-warn", "");
   $("gshare").showModal();
 }
 async function copyText(t) {
@@ -1813,6 +1814,11 @@ async function applyHash() {
 }
 function initGroups() {
   $("btn-grp").addEventListener("click", function () { if (view) exitView(); else openShare(); });
+  $("gs-nm").addEventListener("change", function () {
+    var g = curGroup(), v = this.value.trim(); if (!g || isRO() || !v) return;
+    g.name = v; saveGroups(); $("grp-lbl").textContent = v; $("gs-name").textContent = v;
+    ensureSaved(); days.filter(function (d) { return d.id === SAVED; })[0].note = "__name:" + v; save();
+  });
   $("gform").addEventListener("submit", function (e) { e.preventDefault(); enterAndClose($("g-code").value, $("g-name").value.trim()); });
   $("g-new").addEventListener("click", function () { var c; do { c = genCode(); } while (grp.list.some(function (g) { return g.code === c; })); enterAndClose(c, $("g-name").value.trim()); });
   $("g-demo").addEventListener("click", function () { enterAndClose("DEMO", "예시 여행", SAMPLE); });
