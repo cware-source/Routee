@@ -262,6 +262,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 /* 팝업 */
 dialog { border: 1.5px solid var(--edge); border-radius: 24px; padding: 0; background: var(--surface); color: var(--ink); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
 dialog::backdrop { background: rgba(8, 20, 26, .55); }
+dialog { overflow: hidden; }
+dialog > form { max-height: calc(100vh - 27px); overflow-y: auto; }
 dialog form { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 dialog h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 21px; }
 .f { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
@@ -1056,9 +1058,17 @@ function setMapOpen(on) {
   document.body.classList.toggle("hide-map", !on); $("btn-map").setAttribute("aria-pressed", String(on));
   if (on) setTimeout(function () { if (mapApi && mapApi.resize) mapApi.resize(); renderMap(); }, 60);
 }
+
+/* 그룹 이름은 ‘담아둔 장소’ 가상 날짜의 한 줄 메모에 저장해 코드로 들어온 다른 기기에서도 보이게 합니다. */
+function syncGroupName() {
+  var g = curGroup(); if (!g || view || grp.cur === "DEMO") return;
+  var sd = days.filter(function (d) { return d.id === SAVED; })[0], m = sd && /^__name:(.*)$/.exec(sd.note || "");
+  if (m && m[1] && !g.name) { g.name = m[1]; saveGroups(); $("grp-lbl").textContent = g.name; return; }
+  if (g.name && !isRO() && (days.length || stops.length) && (!m || m[1] !== g.name)) { ensureSaved(); days.filter(function (d) { return d.id === SAVED; })[0].note = "__name:" + g.name; save(); }
+}
 function refresh() {
   if (!dayOf(state.day) || state.day === SAVED) { var sd = sortedDays(); state.day = sd.length ? sd[0].id : null; }
-  renderDays(); renderHead(); renderList(); renderSaved(); renderMap(); renderTabs(); if (state.rs) renderResults(false);
+  renderDays(); renderHead(); renderList(); renderSaved(); renderMap(); renderTabs(); if (state.rs) renderResults(false); syncGroupName();
 }
 function selectStop(id, scroll) {
   state.sel = id; if (state.rs && state.rs.sel >= 0) { state.rs.sel = -1; state.rs.pick = false; renderResults(false); } renderList(); renderSaved(); renderMap();
