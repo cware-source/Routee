@@ -334,7 +334,8 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
   .two, .three { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: no-preference) { .note, .tk, .sv { transition: transform .14s, box-shadow .14s, border-color .14s; } }
-#dlg.sv .tm { display: none; }
+#dlg.sv .tm, #dlg.tbd .tm, #dlg.sv .tbdrow { display: none; }
+.time .tbd { display: inline-block; font-size: 12.5px; font-weight: 700; color: var(--muted); background: var(--paper); border-radius: 6px; padding: 3px 7px; line-height: 1.2; }
 </style>
 </head>
 <body>
@@ -422,6 +423,7 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
   <form id="sform" method="dialog">
     <h2 id="dlg-title">일정 추가</h2>
     <label class="f">날짜<select id="f-day" class="field"></select></label>
+    <label class="rsvrow tbdrow"><input type="checkbox" id="f-tbd"> <span>시간 미정</span></label>
     <div class="two tm">
       <label class="f">시작<input id="f-s" class="field" type="time" required></label>
       <label class="f">끝<input id="f-e" class="field" type="time"></label>
@@ -705,7 +707,7 @@ function catOk(q) { return !state.cat || q.c === state.cat; }
 var DAYC = ["#4f7cff", "#f0649a", "#2fb77a", "#f5a524", "#9b6bff", "#14b8c4", "#ef6b4a", "#7a8699"];
 function dayColor(id) { return DAYC[(Math.max(dayNo(id), 1) - 1) % DAYC.length]; }
 function fmtMD(d) { var x = ymd(d.date); return (x.getMonth() + 1) + "/" + x.getDate(); }
-function dayStops(id) { return stops.filter(function (s) { return s.day === id; }).sort(function (a, b) { return (toMin(a.s) - toMin(b.s)) || ((+a.o || 0) - (+b.o || 0)); }); }
+function dayStops(id) { return stops.filter(function (s) { return s.day === id; }).sort(function (a, b) { var x = toMin(a.s), y = toMin(b.s); if (x === null && y !== null) return 1; if (y === null && x !== null) return -1; return ((x || 0) - (y || 0)) || ((+a.o || 0) - (+b.o || 0)); }); }
 function fmtDate(d) { var x = ymd(d.date); return (x.getMonth() + 1) + "." + String(x.getDate()).padStart(2, "0"); }
 function wd(d) { return WD[ymd(d.date).getDay()]; }
 function mapLink(p) {
@@ -735,8 +737,8 @@ function renderHead() {
   var html = "";
   function stat(v, l) { html += '<div class="stat"><b>' + esc(v) + '</b><span>' + l + '</span></div>'; }
   if (list.length) {
-    stat(list[0].s, "첫 일정 시작");
-    var last = list[list.length - 1]; stat(last.e || last.s, "마지막 일정 종료");
+    var tl = list.filter(function (q) { return q.s; });
+    if (tl.length) { stat(tl[0].s, "첫 일정 시작"); var last = tl[tl.length - 1]; stat(last.e || last.s, "마지막 일정 종료"); }
   }
   var bad = conflictCount(list);
   if (bad) html += '<button class="fixbtn" type="button" data-act="fix-times">⚠ 시간이 겹치는 일정 ' + bad + '곳 · 자동으로 밀어서 정리</button>';
@@ -753,11 +755,11 @@ function renderList() {
     if (prev && (+p.mm || +p.mv || p.mm === 0)) {
       var mm = +p.mm || 0, warn = "";
       var pe = toMin(prev.e || prev.s);
-      if (pe !== null && pe > toMin(p.s)) warn = '<span class="w">⚠ 이전 일정과 시간이 겹쳐요</span>';
+      if (pe !== null && toMin(p.s) !== null && pe > toMin(p.s)) warn = '<span class="w">⚠ 이전 일정과 시간이 겹쳐요</span>';
       if (mm || warn) tr = '<div class="travel">' + (mm ? '<span class="p">' + (MOVES[p.mv] || "") + " " + esc(p.mv || "이동") + " " + mm + '분' + (p.md ? " · " + fmtDist(p.md) : "") + '</span>' : "") + warn + '</div>';
     }
     return '<li class="stop' + (p.r ? " rsvd" : "") + (catOk(p) ? "" : " filtered") + '" data-id="' + p.id + '" style="--c:' + (CATS[p.c] || "#7a93a0") + '"' + (state.sel === p.id ? ' aria-current="true"' : "") + '>' +
-      '<div class="time">' + esc(p.s) + (p.e ? '<small>~ ' + esc(p.e) + '</small>' : "") + (p.r ? '<span class="rsvd-mark">✓ 예약됨</span>' : "") + '</div>' +
+      '<div class="time">' + (p.s ? esc(p.s) + (p.e ? '<small>~ ' + esc(p.e) + '</small>' : "") : '<span class="tbd">시간 미정</span>') + (p.r ? '<span class="rsvd-mark">✓ 예약됨</span>' : "") + '</div>' +
       '<div class="rail"><span class="num">' + (i + 1) + '</span></div>' +
       '<div class="body">' + tr +
       '<div class="note"><h3>' + esc(p.n) + '<span class="tag">' + esc(p.c) + '</span>' + (p.a ? '<span class="area">' + esc(p.a) + '</span>' : "") +
@@ -1305,7 +1307,7 @@ function estimateRoute(a, b, mv) {
 }
 function prevStop(dayId, startStr) {
   var t = toMin(startStr), best = null;
-  dayStops(dayId).forEach(function (q) { if (editing && q.id === editing.id) return; if (toMin(q.s) <= t) best = q; });
+  dayStops(dayId).forEach(function (q) { if (editing && q.id === editing.id) return; if (t === null) { best = q; return; } if (toMin(q.s) !== null && toMin(q.s) <= t) best = q; });
   return best;
 }
 function departAt(dayId, hhmm) {
@@ -1319,7 +1321,7 @@ function calcRoute(auto) {
   note.className = "calcnote";
   var ll = parseLL($("f-ll").value);
   if (!ll.ok || ll.lat === undefined) { if (!auto) { note.className = "calcnote bad"; note.textContent = "좌표가 있어야 계산할 수 있어요. 장소를 검색해서 고르거나 좌표를 입력해 주세요."; } return; }
-  if (!$("f-s").value) { if (!auto) { note.className = "calcnote bad"; note.textContent = "시작 시간을 먼저 입력해 주세요."; } return; }
+  if (!$("f-s").value && !$("f-tbd").checked) { if (!auto) { note.className = "calcnote bad"; note.textContent = "시작 시간을 먼저 입력해 주세요."; } return; }
   var prev = prevStop(dayId, $("f-s").value);
   if (!prev) { note.textContent = "이 날의 첫 일정이라 이전 장소가 없어요."; return; }
   if (!hasLL(prev)) { note.className = "calcnote bad"; note.textContent = "이전 일정 ‘" + prev.n + "’에 좌표가 없어 계산할 수 없어요."; return; }
@@ -1345,7 +1347,7 @@ var endManual = false, startManual = false, moving = false;
 /* 새 일정: 시작 시간 = 그날 마지막 일정의 종료 시간 + 이동 시간 (시작 시간을 직접 바꾸기 전까지) */
 function applyTravelStart() {
   if ((editing && !moving) || startManual || $("f-day").value === SAVED) return;
-  var last = dayStops($("f-day").value).slice(-1)[0]; if (!last) return;
+  var last = dayStops($("f-day").value).filter(function (q) { return q.s; }).slice(-1)[0]; if (!last) return;
   var base = toMin(last.e || last.s); if (base === null) return;
   var t = Math.min(1439, base + (+$("f-mm").value || 0)), hm = fromMin(t);
   if ($("f-s").value === hm) return;
@@ -1364,7 +1366,7 @@ function openStop(p, dayId, cand, move) {
   $("f-day").innerHTML = sortedDays().map(function (d) { return '<option value="' + d.id + '">DAY ' + dayNo(d.id) + " · " + fmtDate(d) + " " + wd(d) + '</option>'; }).join("") + '<option value="' + SAVED + '">📌 담아두기 (날짜 미정)</option>';
   var useDay = (p && !moving) ? p.day : dayId;
   $("f-day").value = useDay;
-  var list = dayStops(useDay), last = list[list.length - 1];
+  var list = dayStops(useDay).filter(function (q) { return q.s; }), last = list[list.length - 1];
   var defS = last ? (last.e || last.s) : "10:00";
   var keep = !!p && !moving && p.day !== SAVED;
   $("f-s").value = keep ? p.s : defS; $("f-e").value = keep ? (p.e || p.s) : defS;
@@ -1375,6 +1377,7 @@ function openStop(p, dayId, cand, move) {
   chips($("f-mv"), "mv", MOVES, p ? (p.mv || "도보") : "도보", false);
   $("f-mm").value = p ? (p.mm || "") : "";
   $("f-r").checked = !!(p && p.r);
+  $("f-tbd").checked = !!(p && !moving && p.day !== SAVED && !p.s); syncSavedMode();
   $("f-m").value = p ? p.m : ""; $("f-g").value = p ? (p.g || "") : ""; $("f-warn").textContent = "";
   calc = null; mmManual = !!p && !moving; calcSeq++;
   $("f-calcnote").className = "calcnote";
@@ -1383,7 +1386,7 @@ function openStop(p, dayId, cand, move) {
   $("dlg").showModal(); $("f-n").focus();
   if ((cand && !p) || moving) calcRoute(true);
 }
-function syncSavedMode() { var sv = $("f-day").value === SAVED; $("dlg").classList.toggle("sv", sv); $("f-s").required = !sv; }
+function syncSavedMode() { var sv = $("f-day").value === SAVED, tb = !sv && $("f-tbd").checked; $("dlg").classList.toggle("sv", sv); $("dlg").classList.toggle("tbd", tb); $("f-s").required = !sv && !tb; }
 function parseLL(v) {
   v = v.trim(); if (!v) return { ok: true };
   var m = v.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
@@ -1396,10 +1399,10 @@ function onSaveStop(e) {
   e.preventDefault();
   var n = $("f-n").value.trim(), w = $("f-warn");
   if (!n) { w.textContent = "장소 이름을 입력해 주세요."; return; }
-  var isSv = $("f-day").value === SAVED;
-  if (!isSv && !$("f-s").value) { w.textContent = "시작 시간을 입력해 주세요."; return; }
-  var end = isSv ? "" : ($("f-e").value || $("f-s").value);
-  if (!isSv && end && toMin(end) < toMin($("f-s").value)) { w.textContent = "끝 시간이 시작 시간보다 빠릅니다."; return; }
+  var isSv = $("f-day").value === SAVED, tbd = !isSv && $("f-tbd").checked;
+  if (!isSv && !tbd && !$("f-s").value) { w.textContent = "시작 시간을 입력해 주세요."; return; }
+  var end = (isSv || tbd) ? "" : ($("f-e").value || $("f-s").value);
+  if (!isSv && !tbd && end && toMin(end) < toMin($("f-s").value)) { w.textContent = "끝 시간이 시작 시간보다 빠릅니다."; return; }
   var ll = parseLL($("f-ll").value);
   if (!ll.ok) { w.textContent = "좌표는 ‘33.5918, 130.4056’ 형식으로 입력해 주세요."; return; }
   var g = $("f-g").value.trim();
@@ -1407,7 +1410,7 @@ function onSaveStop(e) {
   var mv0 = radioVal("mv") || "도보", mmv = isSv ? 0 : (+$("f-mm").value || 0), md = 0;
   if (calc && calc.min === mmv) md = calc.m;
   else if (editing && editing.mm === mmv && editing.mv === mv0) md = editing.md || 0;
-  var v = { day: $("f-day").value, s: isSv ? "" : $("f-s").value, e: end, n: n, c: radioVal("cat") || "식사", a: $("f-a").value.trim(), m: $("f-m").value.trim(),
+  var v = { day: $("f-day").value, s: (isSv || tbd) ? "" : $("f-s").value, e: end, n: n, c: radioVal("cat") || "식사", a: $("f-a").value.trim(), m: $("f-m").value.trim(),
             mv: mv0, mm: mmv, md: md, g: g, lat: ll.lat, lng: ll.lng, r: $("f-r").checked };
   var id;
   function nextO(day) { return stops.reduce(function (m, q) { return q.day === day ? Math.max(m, +q.o || 0) : m; }, 0) + 1; }
@@ -1478,9 +1481,13 @@ function doDelete() {
 /* ---------- 일정 순서 바꾸기 · 날짜 내용 맞바꾸기 ---------- */
 var routeEpoch = 0;
 function fromMin(m) { m = Math.max(0, Math.min(Math.round(m), 24 * 60 - 1)); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
+function shiftTo(q, slot) {
+  var len = (q.e && q.s) ? Math.max(0, toMin(q.e) - toMin(q.s)) : null;
+  q.s = slot || ""; q.e = (len === null || !slot) ? "" : fromMin(toMin(slot) + len);
+}
 function conflictCount(list) {
   var n = 0;
-  list.forEach(function (q, i) { if (i && toMin(list[i - 1].e || list[i - 1].s) > toMin(q.s)) n++; });
+  list.forEach(function (q, i) { var pe = i ? toMin(list[i - 1].e || list[i - 1].s) : null; if (pe !== null && toMin(q.s) !== null && pe > toMin(q.s)) n++; });
   return n;
 }
 function restoreSnap(snap) { routeEpoch++; var o = JSON.parse(snap); days = o.days; stops = o.stops; state.day = o.day; save(); refresh(); }
@@ -1501,10 +1508,7 @@ function reorderDay(dayId, ids, movedId) {
   var slots = list.map(function (q) { return q.s; });
   var next = ids.map(function (x) { return byId[x]; });
   /* 시간 자리(시작 시간)는 그대로 두고 일정만 옮깁니다. 각 일정은 자기 길이(끝-시작)를 유지합니다. */
-  next.forEach(function (q, i) {
-    var len = q.e ? Math.max(0, toMin(q.e) - toMin(q.s)) : null;
-    q.s = slots[i]; q.e = len === null ? "" : fromMin(toMin(q.s) + len);
-  });
+  next.forEach(function (q, i) { shiftTo(q, slots[i]); });
   next.forEach(function (q, i) { q.o = i + 1; });   /* 같은 시작 시간끼리도 순서가 유지되고 서버에 저장되도록 순번을 기록 */
   var k = 0; stops = stops.map(function (q) { return q.day === dayId ? next[k++] : q; });
   next.forEach(function (q, i) { if (i && next[i - 1].id !== prevOf[q.id]) refreshTravel(next[i - 1], q, dayId, ep); });
@@ -1530,7 +1534,7 @@ function dropSaved(id, k, over) {
   var snap = snapshot(), ep = ++routeEpoch, list = dayStops(dayId);
   if (over) k = list.length;
   k = Math.max(0, Math.min(k, list.length));
-  var last = list[list.length - 1], defS = last ? (last.e || last.s) : "10:00";
+  var lt = list.filter(function (q) { return q.s; }), last = lt[lt.length - 1], defS = last ? (last.e || last.s) : "10:00";
   if (toMin(defS) === null) defS = "10:00";
   p.day = dayId; p.s = defS; p.e = fromMin(toMin(defS) + 60); p.mm = 0; p.md = 0;
   var byId = {}, prevOf = {};
@@ -1539,10 +1543,7 @@ function dropSaved(id, k, over) {
   var slots = list.map(function (q) { return q.s; }).concat([p.s]);
   var ids = list.map(function (q) { return q.id; }); ids.splice(k, 0, id);
   var next = ids.map(function (x) { return byId[x]; });
-  next.forEach(function (q, i) {
-    var len = q.e ? Math.max(0, toMin(q.e) - toMin(q.s)) : null;
-    q.s = slots[i]; q.e = len === null ? "" : fromMin(toMin(q.s) + len); q.o = i + 1;
-  });
+  next.forEach(function (q, i) { shiftTo(q, slots[i]); q.o = i + 1; });
   next.forEach(function (q, i) {
     if (!i) { if (q.id === id) { q.mm = 0; q.md = 0; } return; }
     if (q.id === id || next[i - 1].id !== prevOf[q.id]) refreshTravel(next[i - 1], q, dayId, ep);
@@ -1560,7 +1561,7 @@ function fixTimes(dayId) {
   list.forEach(function (q, i) {
     if (!i) return;
     var pe = toMin(list[i - 1].e || list[i - 1].s), need = pe + (+q.mm || 0);
-    if (toMin(q.s) < pe) {
+    if (pe !== null && toMin(q.s) !== null && toMin(q.s) < pe) {
       var len = q.e ? toMin(q.e) - toMin(q.s) : null;
       q.s = fromMin(need); q.e = len === null ? "" : fromMin(need + len); moved++;
     }
@@ -1887,6 +1888,7 @@ function initGroups() {
   $("f-calc").addEventListener("click", function () { calcRoute(false); });
   $("f-mv").addEventListener("change", function () { calcRoute(false); });
   $("f-mm").addEventListener("input", function () { mmManual = true; calc = null; applyTravelStart(); $("f-calcnote").className = "calcnote"; $("f-calcnote").textContent = ""; });
+  $("f-tbd").addEventListener("change", function () { syncSavedMode(); if (!mmManual) calcRoute(true); });
   ["f-ll", "f-s", "f-day"].forEach(function (id) { $(id).addEventListener("change", function () { if (id === "f-day") applyTravelStart(); if (!mmManual) calcRoute(true); }); });
   $("s-cancel").addEventListener("click", function () { $("dlg").close(); });
   $("f-here").addEventListener("click", function () {
