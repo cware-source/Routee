@@ -887,7 +887,7 @@ function makeGoogle() {
   $("gmap").hidden = false; $("map").hidden = true;
   var map = new google.maps.Map($("gmap"), { center: { lat: 33.5902, lng: 130.4017 }, zoom: 14, gestureHandling: "greedy", disableDefaultUI: true, zoomControl: false, cameraControl: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, rotateControl: false, scaleControl: false, keyboardShortcuts: false, clickableIcons: false });
   var geocoder = new google.maps.Geocoder();
-  var overlays = [], resMarkers = [], tmp = null, sig = "", lastSel = null;
+  var overlays = [], resMarkers = [], tmp = null, sig = "", lastSel = null, fitDay = null;
   function signature() { return state.day + "|" + dayPts().map(function (q) { return q.id + q.lat + q.lng; }).join(","); }
   function fit() {
     var list = dayPts(), b = new google.maps.LatLngBounds();
@@ -929,14 +929,14 @@ function makeGoogle() {
     }
   }
   map.addListener("click", function (e) { onMapPick(e.latLng.lat(), e.latLng.lng()); });
-  draw(); fit(); sig = signature();
+  draw(); fit(); sig = signature(); fitDay = state.day;
   return {
     refresh: function () {
       var changedSel = state.sel !== lastSel;
       draw(); lastSel = state.sel;
-      var s2 = signature();
-      if (s2 !== sig) { sig = s2; if (!state.adding) fit(); }
-      else if (changedSel && state.sel) { var q = stops.find(function (x) { return x.id === state.sel; }); if (q && hasLL(q)) map.panTo({ lat: q.lat, lng: q.lng }); }
+      var s2 = signature(), dayNow = state.day;
+      if (s2 !== sig) { var dayChanged = dayNow !== fitDay; sig = s2; fitDay = dayNow; if (dayChanged && !state.adding) fit(); }
+      else if (changedSel && state.sel && !state.keepView) { var q = stops.find(function (x) { return x.id === state.sel; }); if (q && hasLL(q)) map.panTo({ lat: q.lat, lng: q.lng }); }
     },
     fit: fit,
     resize: function () { google.maps.event.trigger(map, "resize"); fit(); },
@@ -1385,7 +1385,7 @@ function openStop(p, dayId, cand, move) {
   chips($("f-mv"), "mv", MOVES, p ? (p.mv || "도보") : "도보", false);
   $("f-mm").value = p ? (p.mm || "") : "";
   $("f-r").checked = !!(p && p.r);
-  $("f-tbd").checked = !!(p && !moving && p.day !== SAVED && !p.s); syncSavedMode();
+  $("f-tbd").checked = (!p || moving) ? true : (p.day !== SAVED && !p.s); syncSavedMode();
   $("f-m").value = p ? p.m : ""; $("f-g").value = p ? (p.g || "") : ""; $("f-warn").textContent = "";
   calc = null; mmManual = !!p && !moving; calcSeq++;
   $("f-calcnote").className = "calcnote";
@@ -1429,7 +1429,7 @@ function onSaveStop(e) {
   if (editing) { if (editing.day !== v.day) v.o = nextO(v.day); Object.assign(editing, v); id = editing.id; }
   else { v.id = newId("s"); v.o = stops.reduce(function (m, q) { return q.day === v.day ? Math.max(m, +q.o || 0) : m; }, 0) + 1; stops.push(v); id = v.id; }
   var wasEd = !!editing, mvd = moving; moving = false;
-  save(); $("dlg").close(); if (!isSv) state.day = v.day; state.sel = id; if (state.adding) endAdd(); refresh();
+  save(); $("dlg").close(); if (!isSv) state.day = v.day; state.sel = id; if (state.adding) endAdd(); state.keepView = true; refresh(); state.keepView = false;
   toast(isSv ? "담아뒀어요." : (mvd ? "일정에 넣었어요." : (wasEd ? "수정했어요." : "추가했어요.")));
 }
 
@@ -1548,7 +1548,7 @@ function dropSaved(id, k, over) {
   k = Math.max(0, Math.min(k, list.length));
   var lt = list.filter(function (q) { return q.s; }), last = lt[lt.length - 1], defS = last ? (last.e || last.s) : "10:00";
   if (toMin(defS) === null) defS = "10:00";
-  p.day = dayId; p.s = defS; p.e = fromMin(toMin(defS) + 60); p.mm = 0; p.md = 0;
+  p.day = dayId; p.s = ""; p.e = ""; p.mm = 0; p.md = 0;
   var byId = {}, prevOf = {};
   list.forEach(function (q, i) { byId[q.id] = q; prevOf[q.id] = i ? list[i - 1].id : null; });
   byId[id] = p; prevOf[id] = list.length ? list[list.length - 1].id : null;
@@ -1561,7 +1561,7 @@ function dropSaved(id, k, over) {
     if (!i) { if (q.id === id) { q.mm = 0; q.md = 0; } return; }
     if (q.id === id || next[i - 1].id !== prevOf[q.id]) refreshTravel(next[i - 1], q, dayId, ep);
   });
-  state.day = dayId; state.sel = id; save(); refresh();
+  state.day = dayId; state.sel = id; save(); state.keepView = true; refresh(); state.keepView = false;
   var bad = conflictCount(dayStops(dayId)), undo = function () { restoreSnap(snap); };
   var msg = "‘" + p.n + "’을(를) " + dayNo(dayId) + "일차에 넣었어요.";
   if (bad) toast(msg + " 시간이 겹치는 곳이 " + bad + "곳 있어요.", "되돌리기", undo, "시간 정리", function () { fixTimes(dayId); });
