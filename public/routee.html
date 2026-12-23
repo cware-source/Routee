@@ -420,7 +420,7 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
 
 <!-- 일정 추가·수정 -->
 <dialog id="dlg">
-  <form id="sform" method="dialog">
+  <form id="sform" method="dialog" novalidate>
     <h2 id="dlg-title">일정 추가</h2>
     <label class="f">날짜<select id="f-day" class="field"></select></label>
     <label class="rsvrow tbdrow"><input type="checkbox" id="f-tbd"> <span>시간 미정</span></label>
@@ -1406,15 +1406,17 @@ function parseLL(v) {
 function onSaveStop(e) {
   e.preventDefault();
   var n = $("f-n").value.trim(), w = $("f-warn");
-  if (!n) { w.textContent = "장소 이름을 입력해 주세요."; return; }
+  function fail(m) { w.textContent = m; toast(m); try { w.scrollIntoView({ block: "center" }); } catch (x) {} }
+  w.textContent = "";
+  if (!n) { return fail("장소 이름을 입력해 주세요."); }
   var isSv = $("f-day").value === SAVED, tbd = !isSv && $("f-tbd").checked;
-  if (!isSv && !tbd && !$("f-s").value) { w.textContent = "시작 시간을 입력해 주세요."; return; }
+  if (!isSv && !tbd && !$("f-s").value) { return fail("시작 시간을 입력해 주세요."); }
   var end = (isSv || tbd) ? "" : ($("f-e").value || $("f-s").value);
-  if (!isSv && !tbd && end && toMin(end) < toMin($("f-s").value)) { w.textContent = "끝 시간이 시작 시간보다 빠릅니다."; return; }
+  if (!isSv && !tbd && end && toMin(end) < toMin($("f-s").value)) { return fail("끝 시간이 시작 시간보다 빠릅니다."); }
   var ll = parseLL($("f-ll").value);
-  if (!ll.ok) { w.textContent = "좌표는 ‘33.5918, 130.4056’ 형식으로 입력해 주세요."; return; }
+  if (!ll.ok) { return fail("좌표는 ‘33.5918, 130.4056’ 형식으로 입력해 주세요."); }
   var g = $("f-g").value.trim();
-  if (g && !/^https?:\/\//.test(g)) { w.textContent = "구글지도 링크는 http:// 또는 https://로 시작해야 합니다."; return; }
+  if (g && !/^https?:\/\//.test(g)) { return fail("구글지도 링크는 http:// 또는 https://로 시작해야 합니다."); }
   var mv0 = radioVal("mv") || "도보", mmv = isSv ? 0 : (+$("f-mm").value || 0), md = 0;
   if (calc && calc.min === mmv) md = calc.m;
   else if (editing && editing.mm === mmv && editing.mv === mv0) md = editing.md || 0;
