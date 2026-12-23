@@ -707,7 +707,15 @@ function catOk(q) { return !state.cat || q.c === state.cat; }
 var DAYC = ["#4f7cff", "#f0649a", "#2fb77a", "#f5a524", "#9b6bff", "#14b8c4", "#ef6b4a", "#7a8699"];
 function dayColor(id) { return DAYC[(Math.max(dayNo(id), 1) - 1) % DAYC.length]; }
 function fmtMD(d) { var x = ymd(d.date); return (x.getMonth() + 1) + "/" + x.getDate(); }
-function dayStops(id) { return stops.filter(function (s) { return s.day === id; }).sort(function (a, b) { var x = toMin(a.s), y = toMin(b.s); if (x === null && y !== null) return 1; if (y === null && x !== null) return -1; return ((x || 0) - (y || 0)) || ((+a.o || 0) - (+b.o || 0)); }); }
+function dayStops(id) {
+  var l = stops.filter(function (s) { return s.day === id; });
+  if (!l.some(function (q) { return !q.s; })) return l.sort(function (a, b) { return (toMin(a.s) - toMin(b.s)) || ((+a.o || 0) - (+b.o || 0)); });
+  /* 시간 미정 일정은 자기 순번(o) 바로 앞의 일정 바로 뒤에 머뭅니다. */
+  var byO = l.slice().sort(function (a, b) { return (+a.o || 0) - (+b.o || 0); }), last = -1, eff = {};
+  byO.forEach(function (q) { var t = toMin(q.s); if (t !== null) last = t; eff[q.id] = t !== null ? t : last; });
+  return l.sort(function (a, b) { return (eff[a.id] - eff[b.id]) || ((+a.o || 0) - (+b.o || 0)); });
+}
+function normO(dayId) { dayStops(dayId).forEach(function (q, i) { q.o = i + 1; }); }
 function fmtDate(d) { var x = ymd(d.date); return (x.getMonth() + 1) + "." + String(x.getDate()).padStart(2, "0"); }
 function wd(d) { return WD[ymd(d.date).getDay()]; }
 function mapLink(p) {
@@ -1415,6 +1423,7 @@ function onSaveStop(e) {
   var id;
   function nextO(day) { return stops.reduce(function (m, q) { return q.day === day ? Math.max(m, +q.o || 0) : m; }, 0) + 1; }
   if (isSv) ensureSaved();
+  if (!isSv && (tbd || (editing && !editing.s) || dayStops(v.day).some(function (q) { return !q.s; }))) normO(v.day);
   if (editing) { if (editing.day !== v.day) v.o = nextO(v.day); Object.assign(editing, v); id = editing.id; }
   else { v.id = newId("s"); v.o = stops.reduce(function (m, q) { return q.day === v.day ? Math.max(m, +q.o || 0) : m; }, 0) + 1; stops.push(v); id = v.id; }
   var wasEd = !!editing, mvd = moving; moving = false;
@@ -1508,7 +1517,8 @@ function reorderDay(dayId, ids, movedId) {
   var slots = list.map(function (q) { return q.s; });
   var next = ids.map(function (x) { return byId[x]; });
   /* 시간 자리(시작 시간)는 그대로 두고 일정만 옮깁니다. 각 일정은 자기 길이(끝-시작)를 유지합니다. */
-  next.forEach(function (q, i) { shiftTo(q, slots[i]); });
+  var tsl = slots.filter(Boolean), ti = 0;
+  next.forEach(function (q) { shiftTo(q, q.s ? tsl[ti++] : ""); });
   next.forEach(function (q, i) { q.o = i + 1; });   /* 같은 시작 시간끼리도 순서가 유지되고 서버에 저장되도록 순번을 기록 */
   var k = 0; stops = stops.map(function (q) { return q.day === dayId ? next[k++] : q; });
   next.forEach(function (q, i) { if (i && next[i - 1].id !== prevOf[q.id]) refreshTravel(next[i - 1], q, dayId, ep); });
@@ -1543,7 +1553,8 @@ function dropSaved(id, k, over) {
   var slots = list.map(function (q) { return q.s; }).concat([p.s]);
   var ids = list.map(function (q) { return q.id; }); ids.splice(k, 0, id);
   var next = ids.map(function (x) { return byId[x]; });
-  next.forEach(function (q, i) { shiftTo(q, slots[i]); q.o = i + 1; });
+  var tsl = slots.filter(Boolean), ti = 0;
+  next.forEach(function (q, i) { shiftTo(q, q.s ? tsl[ti++] : ""); q.o = i + 1; });
   next.forEach(function (q, i) {
     if (!i) { if (q.id === id) { q.mm = 0; q.md = 0; } return; }
     if (q.id === id || next[i - 1].id !== prevOf[q.id]) refreshTravel(next[i - 1], q, dayId, ep);
