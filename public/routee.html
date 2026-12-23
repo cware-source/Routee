@@ -964,7 +964,7 @@ function makeGoogle() {
       var b = new google.maps.LatLngBounds();
       list.forEach(function (r, i) {
         var on = i === sel;
-        var m = new google.maps.Marker({ map: map, position: { lat: r.lat, lng: r.lng }, zIndex: on ? 1700 : 1500,
+        var m = new google.maps.Marker({ map: map, position: { lat: r.lat, lng: r.lng }, zIndex: on ? 1700 : 6,
           label: { text: String(i + 1), color: "#ffffff", fontWeight: "700", fontSize: "12px" },
           icon: { path: google.maps.SymbolPath.CIRCLE, scale: on ? 17 : 13, fillColor: r.have ? "#2e9e6b" : "#e5484d", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: on ? 3 : 2 } });
         m.addListener("click", function () { selectResult(i, true); });
@@ -1048,7 +1048,7 @@ function renderSaved() {
   }).join("");
 }
 function selectSaved(id, scroll) {
-  state.sel = id; renderSaved(); renderList(); renderMap();
+  state.sel = id; if (state.rs && state.rs.sel >= 0) { state.rs.sel = -1; state.rs.pick = false; renderResults(false); } renderSaved(); renderList(); renderMap();
   if (scroll) { var el = document.querySelector('.sv[data-sid="' + id + '"]'); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" }); }
 }
 function setSavedOpen(on) { document.body.classList.toggle("hide-saved", !on); $("btn-saved").setAttribute("aria-pressed", String(on)); renderMap(); }
@@ -1061,7 +1061,7 @@ function refresh() {
   renderDays(); renderHead(); renderList(); renderSaved(); renderMap(); renderTabs(); if (state.rs) renderResults(false);
 }
 function selectStop(id, scroll) {
-  state.sel = id; renderList(); renderSaved(); renderMap();
+  state.sel = id; if (state.rs && state.rs.sel >= 0) { state.rs.sel = -1; state.rs.pick = false; renderResults(false); } renderList(); renderSaved(); renderMap();
   if (scroll) { var el = document.querySelector('.stop[data-id="' + id + '"]'); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" }); }
 }
 
