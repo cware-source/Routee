@@ -96,6 +96,11 @@ body.hide-map .mapcol { display: none; }
 body.hide-map .grid { grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr); grid-template-areas: "tl sv"; }
 body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "tl"; }
 .tlpanel { padding: 16px 18px 18px; }
+.chkrow { display: flex; gap: 6px 20px; flex-wrap: wrap; margin: 2px 0 6px; }
+.chkrow small { color: var(--muted); font-weight: 400; }
+.stop.pend .note { border-style: dashed; border-color: color-mix(in srgb, var(--c) 55%, var(--line)); background: transparent; box-shadow: none; opacity: .82; }
+.stop.pend .num { background: var(--surface); color: var(--muted); border: 2px dashed var(--muted); box-shadow: none; }
+.pendtag { font-size: 11.5px; font-weight: 700; color: var(--muted); border: 1px dashed var(--muted); border-radius: 6px; padding: 0 6px; margin-left: 6px; }
 .rsvrow { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; width: fit-content; }
 .rsvrow input { width: 18px; height: 18px; accent-color: var(--sage); }
 .rsv { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 5px; background: var(--sage-soft); color: var(--sage); white-space: nowrap; }
@@ -425,7 +430,7 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
   <form id="sform" method="dialog" novalidate>
     <h2 id="dlg-title">일정 추가</h2>
     <label class="f">날짜<select id="f-day" class="field"></select></label>
-    <label class="rsvrow tbdrow"><input type="checkbox" id="f-tbd"> <span>시간 미정</span></label>
+    <div class="tbdrow chkrow"><label class="rsvrow"><input type="checkbox" id="f-tbd"> <span>시간 미정</span></label><label class="rsvrow"><input type="checkbox" id="f-pend"> <span>미정 <small>(지도·경로에서 제외)</small></span></label></div>
     <div class="two tm">
       <label class="f">시작<input id="f-s" class="field" type="time" required></label>
       <label class="f">끝<input id="f-e" class="field" type="time"></label>
@@ -619,12 +624,12 @@ function enterGroup(code, name, seed) {
 var sync = { on: false, dirty: false, timer: null, last: "", busy: false, quiet: 0, fails: 0, v: "", base: { d: {}, s: {} } };
 var POLL_MS = 4000;
 function canon(ds, ss) {
-  var a = ds.map(function (d) { return [d.id, d.date, d.note || ""]; }).sort(), b = ss.map(function (x) { return [x.id, x.day, x.s, x.e || "", x.n, x.c, x.a || "", x.m || "", x.mv, +x.mm || 0, +x.md || 0, x.g || "", typeof x.lat === "number" ? x.lat : null, typeof x.lng === "number" ? x.lng : null, +x.o || 0, x.r ? 1 : 0]; }).sort();
+  var a = ds.map(function (d) { return [d.id, d.date, d.note || ""]; }).sort(), b = ss.map(function (x) { return [x.id, x.day, x.s, x.e || "", x.n, x.c, x.a || "", x.m || "", x.mv, +x.mm || 0, +x.md || 0, x.g || "", typeof x.lat === "number" ? x.lat : null, typeof x.lng === "number" ? x.lng : null, +x.o || 0, x.r ? 1 : 0, x.t ? 1 : 0]; }).sort();
   return JSON.stringify([a, b]);
 }
 /* 서버와 마지막으로 맞춘 상태(base)와 비교해, 내가 바꾼 항목만 서버로 보냅니다 → 다른 사람 수정을 덮어쓰지 않음 */
 function dKey(d) { return JSON.stringify([d.date || "", d.note || ""]); }
-function sKey(x) { return JSON.stringify([x.day, x.s, x.e || "", x.n, x.c, x.a || "", x.m || "", x.mv, +x.mm || 0, +x.md || 0, x.g || "", typeof x.lat === "number" ? x.lat : null, typeof x.lng === "number" ? x.lng : null, +x.o || 0, x.r ? 1 : 0]); }
+function sKey(x) { return JSON.stringify([x.day, x.s, x.e || "", x.n, x.c, x.a || "", x.m || "", x.mv, +x.mm || 0, +x.md || 0, x.g || "", typeof x.lat === "number" ? x.lat : null, typeof x.lng === "number" ? x.lng : null, +x.o || 0, x.r ? 1 : 0, x.t ? 1 : 0]); }
 function makeBase(ds, ss) { var b = { d: {}, s: {} }; ds.forEach(function (d) { b.d[d.id] = dKey(d); }); ss.forEach(function (x) { b.s[x.id] = sKey(x); }); return b; }
 function diffNow() {
   var o = { days: [], stops: [], delDays: [], delStops: [] }, ids = {};
@@ -760,6 +765,7 @@ function renderList() {
   if (!d) { el.innerHTML = '<li class="empty"><b>아직 날짜가 없습니다</b>오른쪽 위 ⋯ 메뉴의 “+ 날짜 추가”로 시작해 보세요.</li>'; return; }
   var list = dayStops(d.id);
   if (!list.length) { el.innerHTML = '<li class="empty"><b>이 날은 비어 있습니다</b>가고 싶은 곳을 시간과 함께 적어 보세요.</li>'; return; }
+  var nums = {}, nc = 0; list.forEach(function (q) { if (!q.t) nums[q.id] = ++nc; });
   el.innerHTML = list.map(function (p, i) {
     var prev = list[i - 1], tr = "";
     if (prev && (+p.mm || +p.mv || p.mm === 0)) {
@@ -768,11 +774,11 @@ function renderList() {
       if (pe !== null && toMin(p.s) !== null && pe > toMin(p.s)) warn = '<span class="w">⚠ 이전 일정과 시간이 겹쳐요</span>';
       if (mm || warn) tr = '<div class="travel">' + (mm ? '<span class="p">' + (MOVES[p.mv] || "") + " " + esc(p.mv || "이동") + " " + mm + '분' + (p.md ? " · " + fmtDist(p.md) : "") + '</span>' : "") + warn + '</div>';
     }
-    return '<li class="stop' + (p.r ? " rsvd" : "") + (catOk(p) ? "" : " filtered") + '" data-id="' + p.id + '" style="--c:' + (CATS[p.c] || "#7a93a0") + '"' + (state.sel === p.id ? ' aria-current="true"' : "") + '>' +
+    return '<li class="stop' + (p.t ? " pend" : "") + (p.r ? " rsvd" : "") + (catOk(p) ? "" : " filtered") + '" data-id="' + p.id + '" style="--c:' + (CATS[p.c] || "#7a93a0") + '"' + (state.sel === p.id ? ' aria-current="true"' : "") + '>' +
       '<div class="time">' + (p.s ? esc(p.s) + (p.e ? '<small>~ ' + esc(p.e) + '</small>' : "") : '<span class="tbd">시간 미정</span>') + (p.r ? '<span class="rsvd-mark">✓ 예약됨</span>' : "") + '</div>' +
-      '<div class="rail"><span class="num">' + (i + 1) + '</span></div>' +
+      '<div class="rail"><span class="num">' + (p.t ? "?" : nums[p.id]) + '</span></div>' +
       '<div class="body">' + tr +
-      '<div class="note"><h3>' + esc(p.n) + '<span class="tag">' + esc(p.c) + '</span>' + (p.a ? '<span class="area">' + esc(p.a) + '</span>' : "") +
+      '<div class="note"><h3>' + esc(p.n) + '<span class="tag">' + esc(p.c) + '</span>' + (p.t ? '<span class="pendtag">미정</span>' : "") + (p.a ? '<span class="area">' + esc(p.a) + '</span>' : "") +
       '<button class="memobtn' + (p.m ? " has" : "") + '" type="button" data-act="memo" data-id="' + p.id + '" aria-label="메모 ' + (p.m ? "보기" : "추가") + '" title="' + (p.m ? esc(p.m.length > 60 ? p.m.slice(0, 60) + "…" : p.m) : "메모 추가") + '">📝</button></h3>' +
       '<div class="links"><a href="' + esc(mapLink(p)) + '" target="_blank" rel="noopener">구글지도에서 열기</a>' +
       (hasLL(p) ? '<a href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener">길찾기</a>' : "") +
@@ -788,13 +794,13 @@ function renderLegend() {
 var LOCAL_GMAPS_KEY = "";
 var mapApi = null, fb = null, GMAPS_API_KEY = "";
 function renderMap() { if (mapApi) mapApi.refresh(); }
-function dayPts() { var d = dayOf(state.day); return d ? dayStops(d.id).filter(hasLL) : []; }
+function dayPts() { var d = dayOf(state.day); return d ? dayStops(d.id).filter(function (q) { return !q.t; }).filter(hasLL) : []; }
 
 function makeFallback() {
   var host = $("map"), proj = null, tmp = null, res = [], rsel = -1;
   function draw() {
     var W = host.clientWidth || 520, H = host.clientHeight || 520, pad = 54;
-    var all = dayOf(state.day) ? dayStops(state.day) : [], list = all.filter(hasLL);
+    var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL);
     var meOn = me && nearTrip(list);
     var pts = list.map(function (p) { return [p.lat, p.lng]; });
     res.forEach(function (r) { pts.push([r.lat, r.lng]); });
@@ -899,7 +905,7 @@ function makeGoogle() {
   }
   function draw() {
     overlays.forEach(function (o) { o.setMap(null); }); overlays = [];
-    var all = dayOf(state.day) ? dayStops(state.day) : [], list = all.filter(hasLL), meOn = me && nearTrip(list);
+    var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL), meOn = me && nearTrip(list);
     all.forEach(function (q, i) {
       if (!hasLL(q) || !catOk(q)) return;
       var sel = state.sel === q.id, c = CATS[q.c] || "#7a93a0";
@@ -1109,7 +1115,7 @@ function locOn() {
   $("btn-loc").setAttribute("aria-pressed", "true");
   watchId = navigator.geolocation.watchPosition(function (pos) {
     me = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
-    var d = dayOf(state.day), list = d ? dayStops(d.id).filter(hasLL) : [];
+    var d = dayOf(state.day), list = d ? dayStops(d.id).filter(function (q) { return !q.t; }).filter(hasLL) : [];
     if (first && list.length && !nearTrip(list)) toast("현재 위치가 이 동선에서 멀어 지도에는 표시되지 않아요. 여행지에서 켜면 보여요.");
     first = false; renderMap();
   }, function (err) {
@@ -1386,7 +1392,7 @@ function openStop(p, dayId, cand, move) {
   chips($("f-cat"), "cat", CATS, p ? p.c : ((cand && guessCat(cand)) || "식사"), true);
   chips($("f-mv"), "mv", MOVES, p ? (p.mv || "도보") : "도보", false);
   $("f-mm").value = p ? (p.mm || "") : "";
-  $("f-r").checked = !!(p && p.r);
+  $("f-r").checked = !!(p && p.r); $("f-pend").checked = !!(p && !moving && p.day !== SAVED && p.t);
   $("f-tbd").checked = (!p || moving) ? true : (p.day !== SAVED && !p.s); syncSavedMode();
   $("f-m").value = p ? p.m : ""; $("f-g").value = p ? (p.g || "") : ""; $("f-warn").textContent = "";
   calc = null; mmManual = !!p && !moving; calcSeq++;
@@ -1423,7 +1429,7 @@ function onSaveStop(e) {
   if (calc && calc.min === mmv) md = calc.m;
   else if (editing && editing.mm === mmv && editing.mv === mv0) md = editing.md || 0;
   var v = { day: $("f-day").value, s: (isSv || tbd) ? "" : $("f-s").value, e: end, n: n, c: radioVal("cat") || "식사", a: $("f-a").value.trim(), m: $("f-m").value.trim(),
-            mv: mv0, mm: mmv, md: md, g: g, lat: ll.lat, lng: ll.lng, r: $("f-r").checked };
+            mv: mv0, mm: mmv, md: md, g: g, lat: ll.lat, lng: ll.lng, r: $("f-r").checked, t: !isSv && $("f-pend").checked };
   var id;
   function nextO(day) { return stops.reduce(function (m, q) { return q.day === day ? Math.max(m, +q.o || 0) : m; }, 0) + 1; }
   if (isSv) ensureSaved();
@@ -1538,7 +1544,7 @@ function dropToSaved(id) {
   var snap = snapshot(), from = p.day;
   normO(from); ensureSaved();
   var o = stops.reduce(function (m, q) { return q.day === SAVED ? Math.max(m, +q.o || 0) : m; }, 0);
-  p.day = SAVED; p.s = ""; p.e = ""; p.mm = 0; p.md = 0; p.o = o + 1;
+  p.day = SAVED; p.s = ""; p.e = ""; p.mm = 0; p.md = 0; p.o = o + 1; p.t = false;
   state.sel = id; state.svTab = "saved"; setSavedOpen(true); save(); refresh();
   toast("‘" + p.n + "’을(를) 담아둔 장소로 옮겼어요.", "되돌리기", function () { restoreSnap(snap); });
 }
