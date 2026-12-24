@@ -100,6 +100,8 @@ body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-tem
 .rsvrow input { width: 18px; height: 18px; accent-color: var(--sage); }
 .rsv { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 5px; background: var(--sage-soft); color: var(--sage); white-space: nowrap; }
 .sv.pressing { transform: scale(.975); }
+.savedcol.dropready { outline: 2.5px dashed var(--sky); outline-offset: -4px; border-radius: 16px; }
+.savedcol.dropon { background: color-mix(in srgb, var(--sky) 8%, transparent); }
 .tlpanel.dropready { outline: 2.5px dashed var(--sky); outline-offset: -4px; }
 .sv.lifted { opacity: .35; border-style: dashed; }
 .sv { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -1530,6 +1532,16 @@ function reorderDay(dayId, ids, movedId) {
   if (bad) toast("순서를 바꿨어요. 시간이 겹치는 곳이 " + bad + "곳 있어요.", "되돌리기", undo, "시간 정리", function () { fixTimes(dayId); });
   else toast("순서를 바꿨어요.", "되돌리기", undo);
 }
+function dropToSaved(id) {
+  var p = stops.find(function (q) { return q.id === id; });
+  if (!p || p.day === SAVED || roGuard()) return;
+  var snap = snapshot(), from = p.day;
+  normO(from); ensureSaved();
+  var o = stops.reduce(function (m, q) { return q.day === SAVED ? Math.max(m, +q.o || 0) : m; }, 0);
+  p.day = SAVED; p.s = ""; p.e = ""; p.mm = 0; p.md = 0; p.o = o + 1;
+  state.sel = id; state.svTab = "saved"; setSavedOpen(true); save(); refresh();
+  toast("‘" + p.n + "’을(를) 담아둔 장소로 옮겼어요.", "되돌리기", function () { restoreSnap(snap); });
+}
 function dropStop(id, k) {
   var dayId = state.day, list = dayStops(dayId);
   var ids = list.map(function (q) { return q.id; }).filter(function (x) { return x !== id; });
@@ -1612,7 +1624,7 @@ function dragEnd() {
   if (drag.el) drag.el.classList.remove("pressing", "lifted");
   $("dropline").hidden = true;
   Array.prototype.forEach.call(document.querySelectorAll(".tk.droptarget"), function (t) { t.classList.remove("droptarget"); });
-  document.body.classList.remove("dragging"); $("tlpanel").classList.remove("dropready");
+  document.body.classList.remove("dragging"); $("tlpanel").classList.remove("dropready"); $("savedcol").classList.remove("dropready", "dropon");
   drag = null;
 }
 function positionGhost() { drag.ghost.style.transform = "translate(" + (drag.x - drag.offX) + "px," + (drag.y - drag.offY) + "px) rotate(1.2deg)"; }
@@ -1621,6 +1633,7 @@ function startDrag() {
   drag.active = true; clearTimeout(drag.pressT); clearTimeout(drag.timer);
   var el = drag.el, src = drag.mode === "stop" ? el.querySelector(".note") : el, r = src.getBoundingClientRect();
   if (drag.mode === "saved") $("tlpanel").classList.add("dropready");
+  if (drag.mode === "stop" && !isRO() && document.body.classList.contains("hide-saved") === false) $("savedcol").classList.add("dropready");
   drag.offX = drag.x - r.left; drag.offY = drag.y - r.top;
   var g = src.cloneNode(true);
   g.removeAttribute("id"); g.classList.add("dragghost"); g.style.width = r.width + "px";
@@ -1650,6 +1663,12 @@ function updateTarget() {
     var k = 0;
     items.forEach(function (li) { var r = li.getBoundingClientRect(); if (drag.y > r.top + r.height / 2) k++; });
     drag.k = k;
+    if (drag.mode === "stop") {
+      var sp = $("savedcol"), sr2 = sp.getBoundingClientRect(), vis = sp.offsetParent !== null && sr2.width > 0;
+      drag.toSaved = vis && drag.x >= sr2.left && drag.x <= sr2.right && drag.y >= sr2.top && drag.y <= sr2.bottom;
+      sp.classList.toggle("dropon", !!drag.toSaved);
+      if (drag.toSaved) { if (state.svTab === "results") showTab("saved"); dl.hidden = true; return; }
+    }
     if (drag.mode === "saved") {
       var tab = overTab(), pr = $("tlpanel").getBoundingClientRect();
       drag.over = tab; drag.valid = !!tab || (drag.x >= pr.left && drag.x <= pr.right && drag.y >= pr.top && drag.y <= pr.bottom);
@@ -1695,9 +1714,9 @@ function tick() {
 function finishDrop() {
   var d = drag; if (!d) return;
   justDragged = true; setTimeout(function () { justDragged = false; }, 80);
-  var mode = d.mode, id = d.id, k = d.k, over = d.over, valid = d.valid;
+  var mode = d.mode, id = d.id, k = d.k, over = d.over, valid = d.valid, toSaved = d.toSaved;
   dragEnd();
-  if (mode === "stop") dropStop(id, k); else if (mode === "saved") { if (valid) dropSaved(id, k, over); } else dropDay(id, over);
+  if (mode === "stop") { if (toSaved) dropToSaved(id); else dropStop(id, k); } else if (mode === "saved") { if (valid) dropSaved(id, k, over); } else dropDay(id, over);
 }
 function initDrag() {
   document.addEventListener("pointerdown", function (e) {
