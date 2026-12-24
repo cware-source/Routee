@@ -38,11 +38,11 @@ const stopOf = (p, idOf) => {
     n: (q["이름"].title || []).map(t => t.plain_text).join(""), c: (q["분류"].select || {}).name || "식사",
     a: (q["지역"].select || {}).name || "", m: txt(q["메모"]), mv: (q["이동수단"].select || {}).name || "도보",
     mm: q["이동시간(분)"].number || 0, md: q["이동거리(m)"].number || 0, g: q["구글지도 링크"].url || "",
-    lat: q["위도"].number, lng: q["경도"].number, o: q["순서"].number || 0, r: !!(q["예약"] && q["예약"].checkbox) };
+    lat: q["위도"].number, lng: q["경도"].number, o: q["순서"].number || 0, r: !!(q["예약"] && q["예약"].checkbox), t: !!(q["미정"] && q["미정"].checkbox) };
 };
 // 바뀐 것만 노션에 쓰기 위한 비교용 값
 const kd = d => JSON.stringify([d.date || "", d.note || ""]);
-const ks = s => JSON.stringify([s.day, s.s || "", s.e || "", s.n || "", s.c || "", s.a || "", s.m || "", s.mv || "", +s.mm || 0, +s.md || 0, s.g || "", typeof s.lat === "number" ? s.lat : null, typeof s.lng === "number" ? s.lng : null, +s.o || 0, s.r ? 1 : 0]);
+const ks = s => JSON.stringify([s.day, s.s || "", s.e || "", s.n || "", s.c || "", s.a || "", s.m || "", s.mv || "", +s.mm || 0, +s.md || 0, s.g || "", typeof s.lat === "number" ? s.lat : null, typeof s.lng === "number" ? s.lng : null, +s.o || 0, s.r ? 1 : 0, s.t ? 1 : 0]);
 
 export default async function handler(req, res) {
   const code = String(req.query.code || "").toUpperCase().replace(/[^A-Z0-9가-힣-]/g, "").slice(0, 20);
@@ -88,7 +88,7 @@ export default async function handler(req, res) {
           "이름": { title: [{ text: { content: s.n || "(이름 없음)" } }] }, "날짜": { relation: [{ id: dayMap[s.day] }] },
           "시작": rt(s.s), "종료": rt(s.e), "분류": sel(s.c), "지역": sel(s.a), "메모": rt(s.m), "이동수단": sel(s.mv),
           "이동시간(분)": num(+s.mm || 0), "이동거리(m)": num(+s.md || 0), "구글지도 링크": { url: s.g || null },
-          "위도": num(s.lat), "경도": num(s.lng), "순서": num(typeof s.o === "number" ? s.o : idx), "예약": { checkbox: !!s.r }, "그룹 코드": rt(code), "앱ID": rt(s.id), "rev": rt(rev) });
+          "위도": num(s.lat), "경도": num(s.lng), "순서": num(typeof s.o === "number" ? s.o : idx), "예약": { checkbox: !!s.r }, "미정": { checkbox: !!s.t }, "그룹 코드": rt(code), "앱ID": rt(s.id), "rev": rt(rev) });
         stopMap[s.id] = pg.id; wrote = true;
       }
       // 지우라고 요청된 것만 보관 처리 (화면이 모르는 항목은 건드리지 않음)
