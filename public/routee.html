@@ -186,6 +186,15 @@ body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-tem
 .chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--ink); font-weight: 600; }
 .chk input { accent-color: var(--sky); width: 15px; height: 15px; }
 .locbtn { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.navcard { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.2); padding: 10px 12px; font-size: 13.5px; }
+.navcard .nt { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; font-weight: 700; }
+.navcard .ns { margin-top: 4px; font-size: 18px; font-weight: 800; }
+.navcard .ns small { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-left: 6px; }
+.navcard .nm { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.navcard .nm button, .navcard .nx { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.navcard .nm button[aria-pressed="true"] { background: var(--sky); border-color: var(--sky); color: #fff; }
+.navcard .nm a { margin-left: auto; font-size: 12.5px; color: var(--sky); }
+.navcard .nx { border: 0; font-size: 16px; padding: 0 4px; color: var(--muted); }
 .locbtn[aria-pressed="true"] { background: var(--sky); border-color: var(--sky); color: #fff; }
 .mapwrap { position: relative; flex: 1; min-height: 280px; overflow: hidden; background: var(--map-bg); }
 #map, #gmap { position: absolute; inset: 0; }
@@ -415,11 +424,13 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
       <div class="maptools">
         <div class="legend" id="legend"></div>
         <label class="chk"><input type="checkbox" id="chk-saved" checked> 담아둔 장소 <b id="sv-count2">0</b></label>
+        <button class="locbtn" id="btn-nav" type="button" aria-pressed="false">🧭 길찾기</button>
         <button class="locbtn" id="btn-loc" type="button" aria-pressed="false">📍 내 위치</button>
       </div>
       <div class="mapwrap">
         <div id="gmap" hidden></div>
         <div id="map"></div>
+        <div class="navcard" id="navcard" hidden></div>
         <span class="mapnote" id="mapnote">간이 지도 · 구글지도 키를 연결하면 실제 지도로 바뀝니다</span>
       </div>
     </aside>
@@ -614,7 +625,7 @@ function enterGroup(code, name, seed) {
   if (!g) { g = { code: code, name: name || "" }; grp.list.unshift(g); if (seed) { try { localStorage.setItem(gk(code), seed); } catch (e) {} } }
   else { if (name) g.name = name; grp.list = [g].concat(grp.list.filter(function (x) { return x !== g; })); }
   grp.cur = code; saveGroups(); restore();
-  state.day = sortedDays()[0] ? sortedDays()[0].id : null; state.sel = null; state.adding = false; state.cand = null; state.rs = null; state.svTab = "saved";
+  state.day = sortedDays()[0] ? sortedDays()[0].id : null; state.sel = null; state.nav = null; state.adding = false; state.cand = null; state.rs = null; state.svTab = "saved";
   $("grp-lbl").textContent = g.name || g.code;
   sync.on = false; sync.last = ""; sync.v = ""; sync.base = { d: {}, s: {} }; sync.dirty = false; clearTimeout(sync.timer); setBadge();
   routeEpoch++; refresh();
@@ -782,7 +793,7 @@ function renderList() {
       '<div class="note"><h3>' + esc(p.n) + '<span class="tag">' + esc(p.c) + '</span>' + (p.t ? '<span class="pendtag">미정</span>' : "") + (p.a ? '<span class="area">' + esc(p.a) + '</span>' : "") +
       '<button class="memobtn' + (p.m ? " has" : "") + '" type="button" data-act="memo" data-id="' + p.id + '" aria-label="메모 ' + (p.m ? "보기" : "추가") + '" title="' + (p.m ? esc(p.m.length > 60 ? p.m.slice(0, 60) + "…" : p.m) : "메모 추가") + '">📝</button></h3>' +
       '<div class="links"><a href="' + esc(mapLink(p)) + '" target="_blank" rel="noopener">구글지도에서 열기</a>' +
-      (hasLL(p) ? '<a href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener">길찾기</a>' : "") +
+      (hasLL(p) ? '<a href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener" data-act="nav" data-id="' + p.id + '">길찾기</a>' : "") +
       '<span class="sp"></span><button class="lb" type="button" data-act="edit" data-id="' + p.id + '">수정</button>' +
       '<button class="lb danger" type="button" data-act="del" data-id="' + p.id + '">삭제</button></div></div></div></li>';
   }).join("");
@@ -798,15 +809,16 @@ function renderMap() { if (mapApi) mapApi.refresh(); }
 function dayPts() { var d = dayOf(state.day); return d ? dayStops(d.id).filter(function (q) { return !q.t; }).filter(hasLL) : []; }
 
 function makeFallback() {
-  var host = $("map"), proj = null, tmp = null, res = [], rsel = -1;
+  var host = $("map"), proj = null, tmp = null, res = [], rsel = -1, navPath = [];
   function draw() {
     var W = host.clientWidth || 520, H = host.clientHeight || 520, pad = 54;
     var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL);
-    var meOn = me && nearTrip(list);
+    var meOn = me && (state.nav || nearTrip(list));
     var pts = list.map(function (p) { return [p.lat, p.lng]; });
     res.forEach(function (r) { pts.push([r.lat, r.lng]); });
     if (tmp) pts.push([tmp.lat, tmp.lng]);
     if (meOn) pts.push([me.lat, me.lng]);
+    navPath.forEach(function (q) { pts.push([q.lat, q.lng]); });
     var empty = !pts.length;
     if (empty) pts = [[33.5902, 130.4017]];
     var la = pts.map(function (q) { return q[0]; }), ln = pts.map(function (q) { return q[1]; });
@@ -832,6 +844,7 @@ function makeFallback() {
         out.push('<path d="M-6 -6 L6 0 L-6 6 Z" transform="translate(' + mx + ' ' + my + ') rotate(' + ang + ')" fill="' + rc + '" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>');
       }
     }
+    if (navPath.length > 1) out.push('<polyline points="' + navPath.map(function (q) { return X(q.lng) + "," + Y(q.lat); }).join(" ") + '" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="' + navPath.map(function (q) { return X(q.lng) + "," + Y(q.lat); }).join(" ") + '" fill="none" stroke="#1a73e8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>');
     if (meOn) {
       var mx0 = X(me.lng), my0 = Y(me.lat), ar = Math.min(Math.max((me.acc || 0) * s / 111320, 14), 90);
       out.push('<g><circle cx="' + mx0 + '" cy="' + my0 + '" r="' + ar + '" fill="#2f7de1" opacity=".12"/>' +
@@ -881,6 +894,8 @@ function makeFallback() {
     refresh: draw, fit: draw, resize: draw,
     setTemp: function (c) { tmp = c ? { lat: c.lat, lng: c.lng } : null; draw(); },
     setResults: function (l, sel) { res = l || []; rsel = (sel == null ? -1 : sel); draw(); },
+    setNav: function (path) { navPath = path || []; draw(); },
+    navRoute: function (A, B, mode, when, mv) { var e = estimateRoute(A, B, mode === "WALKING" ? "도보" : mode === "DRIVING" ? "택시" : "지하철"); e.path = [A, B]; return Promise.resolve(e); },
     setPickMode: function () {},
     /* 간이 지도에서는 샘플 장소 안에서만 이름 검색이 됩니다. */
     geocode: function (q) {
@@ -896,7 +911,7 @@ function makeGoogle() {
   $("gmap").hidden = false; $("map").hidden = true;
   var map = new google.maps.Map($("gmap"), { center: { lat: 33.5902, lng: 130.4017 }, zoom: 14, gestureHandling: "greedy", disableDefaultUI: true, zoomControl: false, cameraControl: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, rotateControl: false, scaleControl: false, keyboardShortcuts: false, clickableIcons: false });
   var geocoder = new google.maps.Geocoder();
-  var overlays = [], resMarkers = [], tmp = null, sig = "", lastSel = null, fitDay = null;
+  var overlays = [], resMarkers = [], tmp = null, sig = "", lastSel = null, fitDay = null, navOv = [];
   function signature() { return state.day + "|" + dayPts().map(function (q) { return q.id + q.lat + q.lng; }).join(","); }
   function fit() {
     var list = dayPts(), b = new google.maps.LatLngBounds();
@@ -906,7 +921,7 @@ function makeGoogle() {
   }
   function draw() {
     overlays.forEach(function (o) { o.setMap(null); }); overlays = [];
-    var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL), meOn = me && nearTrip(list);
+    var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL), meOn = me && (state.nav || nearTrip(list));
     all.forEach(function (q, i) {
       if (!hasLL(q) || !catOk(q)) return;
       var sel = state.sel === q.id, c = dayColor(state.day);
@@ -997,6 +1012,45 @@ function makeGoogle() {
       if (!move) return;
       if (sel >= 0 && list[sel]) { map.panTo({ lat: list[sel].lat, lng: list[sel].lng }); if ((map.getZoom() || 0) < 16) map.setZoom(16); }
       else if (list.length > 1) map.fitBounds(b, 60); else map.panTo({ lat: list[0].lat, lng: list[0].lng });
+    },
+    setNav: function (path) {
+      navOv.forEach(function (o) { o.setMap(null); }); navOv = [];
+      if (!path || path.length < 2) return;
+      var b = new google.maps.LatLngBounds();
+      path.forEach(function (q) { b.extend(q); });
+      navOv.push(new google.maps.Polyline({ map: map, clickable: false, path: path, strokeColor: "#ffffff", strokeOpacity: 1, strokeWeight: 10, zIndex: 20 }));
+      navOv.push(new google.maps.Polyline({ map: map, clickable: false, path: path, strokeColor: "#1a73e8", strokeOpacity: 1, strokeWeight: 6, zIndex: 21 }));
+      map.fitBounds(b, 70);
+    },
+    /* 현재 위치 → 목적지 경로(선 좌표 포함) */
+    navRoute: function (A, B, mode, when) {
+      function viaNew(lib) {
+        var req = { origin: A, destination: B, travelMode: mode, fields: ["durationMillis", "distanceMeters", "path"] };
+        if (mode === "TRANSIT" && when) req.departureTime = when;
+        return lib.Route.computeRoutes(req).then(function (r) {
+          var rt = r.routes && r.routes[0];
+          if (!rt || rt.durationMillis == null || !rt.path || !rt.path.length) throw new Error("no route");
+          return { min: Math.max(1, Math.round(rt.durationMillis / 60000)), m: rt.distanceMeters || 0, src: "google",
+            path: rt.path.map(function (q) { return { lat: typeof q.lat === "function" ? q.lat() : q.lat, lng: typeof q.lng === "function" ? q.lng() : q.lng }; }) };
+        });
+      }
+      function viaLegacy(lib) {
+        return new Promise(function (ok, no) {
+          var req = { origin: A, destination: B, travelMode: mode };
+          if (mode === "TRANSIT" && when) req.transitOptions = { departureTime: when };
+          new lib.DirectionsService().route(req, function (res, st) {
+            if (st !== "OK" || !res.routes.length) { no(st); return; }
+            var l = res.routes[0].legs[0];
+            ok({ min: Math.max(1, Math.round(l.duration.value / 60)), m: l.distance.value, src: "google",
+              path: res.routes[0].overview_path.map(function (q) { return { lat: q.lat(), lng: q.lng() }; }) });
+          });
+        });
+      }
+      if (!google.maps.importLibrary) return Promise.reject(new Error("no lib"));
+      return google.maps.importLibrary("routes").then(function (lib) {
+        var first = (lib.Route && lib.Route.computeRoutes) ? viaNew(lib) : Promise.reject(new Error("no Route"));
+        return first.catch(function () { return viaLegacy(lib); });
+      });
     },
     /* 이동 시간: Routes 라이브러리(새 방식) → 안 되면 Directions(기존 방식) → 그래도 안 되면 대략 추정 */
     route: function (A, B, mode, when, mv) {
@@ -1125,6 +1179,52 @@ function locOn() {
     locOff(); toast(err && err.code === 1 ? "위치 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요." : "현재 위치를 가져오지 못했어요.");
   }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
 }
+
+/* ---------- 현재 위치에서 길찾기 (앱 안에서) ---------- */
+var NAVM = [["WALKING", "🚶 도보"], ["TRANSIT", "🚇 대중교통"], ["DRIVING", "🚕 차"]];
+function renderNav() {
+  var N = state.nav, c = $("navcard");
+  $("btn-nav").setAttribute("aria-pressed", String(!!N));
+  if (!N) { c.hidden = true; c.innerHTML = ""; return; }
+  var st = stops.find(function (q) { return q.id === N.id; });
+  var body = N.status === "loading" ? '<div class="ns">경로 찾는 중…</div>'
+    : N.status === "error" ? '<div class="ns" style="font-size:14px">' + esc(N.msg) + '</div>'
+    : '<div class="ns">' + N.res.min + '분<small>' + (N.res.m ? fmtDist(N.res.m) : "") + (N.res.src === "est" ? " · 대략" : "") + '</small></div>';
+  c.innerHTML = '<div class="nt"><span>현재 위치 → ' + esc(st ? st.n : "") + '</span><button type="button" class="nx" data-act="nav-off" aria-label="길찾기 끄기">✕</button></div>' + body +
+    '<div class="nm">' + NAVM.map(function (m) { return '<button type="button" data-act="nav-mode" data-m="' + m[0] + '" aria-pressed="' + (N.mode === m[0]) + '">' + m[1] + '</button>'; }).join("") +
+    (st && hasLL(st) && me ? '<a href="https://www.google.com/maps/dir/?api=1&origin=' + me.lat + ',' + me.lng + '&destination=' + st.lat + ',' + st.lng + '&travelmode=' + N.mode.toLowerCase().replace("driving", "driving").replace("walking", "walking") + '" target="_blank" rel="noopener">구글지도에서 열기</a>' : "") + '</div>';
+  c.hidden = false;
+}
+function navGo() {
+  var N = state.nav; if (!N) return;
+  var st = stops.find(function (q) { return q.id === N.id; });
+  if (!st || !hasLL(st)) { toast("이 일정은 좌표가 없어 길찾기를 쓸 수 없어요."); stopNav(); return; }
+  if (!me) { N.status = "loading"; renderNav(); return; }
+  N.status = "loading"; renderNav();
+  var ver = N.ver = (N.ver || 0) + 1;
+  mapApi.navRoute({ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }, N.mode, N.mode === "TRANSIT" ? new Date() : null)
+    .catch(function () { var e = estimateRoute(me, st, N.mode === "WALKING" ? "도보" : N.mode === "DRIVING" ? "택시" : "지하철"); e.path = [{ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }]; return e; })
+    .then(function (r) {
+      if (state.nav !== N || N.ver !== ver) return;
+      N.res = r; N.status = "ok"; mapApi.setNav(r.path); renderNav();
+    });
+}
+function startNav(id) {
+  var st = stops.find(function (q) { return q.id === id; });
+  if (!st || !hasLL(st)) { toast("이 일정은 좌표가 없어 길찾기를 쓸 수 없어요."); return; }
+  if (!state.nav || state.nav.id !== id) state.nav = { id: id, mode: (state.nav && state.nav.mode) || "TRANSIT", status: "loading" };
+  setMapOpen(true); renderNav();
+  if (me) { navGo(); return; }
+  if (!navigator.geolocation) { state.nav = null; renderNav(); toast("이 브라우저에서는 위치 기능을 쓸 수 없어요."); return; }
+  toast("현재 위치를 확인하는 중이에요…");
+  if (watchId === null) locOn();
+  var tries = 0, iv = setInterval(function () {
+    tries++;
+    if (me) { clearInterval(iv); navGo(); }
+    else if (tries > 40 || watchId === null || !state.nav) { clearInterval(iv); if (state.nav && !me) { state.nav = null; mapApi.setNav(null); renderNav(); } }
+  }, 500);
+}
+function stopNav() { state.nav = null; if (mapApi) mapApi.setNav(null); renderNav(); }
 
 /* ---------- 토스트 ---------- */
 var tt = null;
@@ -1889,6 +1989,11 @@ function initGroups() {
   if (curGroup()) syncPull(true);
   $("btn-stop").addEventListener("click", function () { if (!sortedDays().length) openDay(null); else startAdd(); });
   $("quick").addEventListener("click", function () { startAdd(); });
+  $("btn-nav").addEventListener("click", function () {
+    if (state.nav) { stopNav(); return; }
+    var id = state.sel && stops.some(function (q) { return q.id === state.sel && hasLL(q) && q.day !== SAVED; }) ? state.sel : null;
+    if (id) startNav(id); else toast("일정 카드의 ‘길찾기’를 누르거나 일정을 선택한 뒤 눌러 주세요.");
+  });
   $("btn-loc").addEventListener("click", function () { if (watchId !== null) locOff(); else locOn(); });
   $("btn-day").addEventListener("click", function () { openDay(null); });
   document.addEventListener("click", function (e) {
@@ -1897,7 +2002,10 @@ function initGroups() {
     var b = e.target.closest("[data-act]");
     if (b) {
       var a = b.dataset.act;
-      if (a === "edit") openStop(stops.find(function (s) { return s.id === b.dataset.id; }));
+      if (a === "nav") { e.preventDefault(); startNav(b.dataset.id); }
+      else if (a === "nav-off") stopNav();
+      else if (a === "nav-mode") { if (state.nav) { state.nav.mode = b.dataset.m; navGo(); } }
+      else if (a === "edit") openStop(stops.find(function (s) { return s.id === b.dataset.id; }));
       else if (a === "del") askDelete("stop", b.dataset.id);
       else if (a === "memo") openMemo(b.dataset.id);
       else if (a === "day-add") openDay(null);
