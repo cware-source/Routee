@@ -146,7 +146,7 @@ body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-tem
 .stop[aria-current="true"] .note { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 60%, transparent), 0 8px 18px color-mix(in srgb, var(--c) 20%, transparent); }
 .stop.filtered { display: none; }
 .note h3, .sv h4 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
-.tag { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 5px; background: color-mix(in srgb, var(--c) 15%, var(--surface)); color: var(--c); }
+.tag { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 5px; background: color-mix(in srgb, var(--cat, var(--c)) 15%, var(--surface)); color: var(--cat, var(--c)); }
 .area { font-size: 13px; color: var(--muted); font-weight: 400; }
 .memobtn { margin-left: auto; border: 1px dashed var(--edge); background: var(--paper); border-radius: 999px; width: 30px; height: 26px; padding: 0; cursor: pointer; font-size: 14px; line-height: 1; opacity: .6; position: relative; align-self: center; }
 .memobtn:hover, .memobtn:focus-visible { opacity: 1; border-color: var(--c); }
@@ -194,6 +194,7 @@ body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-tem
 .mapnote { position: absolute; left: 10px; bottom: 8px; font-size: 11.5px; color: var(--muted); background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: 6px; padding: 2px 8px; }
 .pin, .spin { cursor: pointer; }
 .legend { display: flex; flex-wrap: wrap; gap: 2px 11px; font-size: 12px; color: var(--muted); }
+.pinlbl { background: #1f2937; padding: 3px 10px; border-radius: 999px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); white-space: nowrap; }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 4px; }
 
 /* 장소 검색 */
@@ -774,7 +775,7 @@ function renderList() {
       if (pe !== null && toMin(p.s) !== null && pe > toMin(p.s)) warn = '<span class="w">⚠ 이전 일정과 시간이 겹쳐요</span>';
       if (mm || warn) tr = '<div class="travel">' + (mm ? '<span class="p">' + (MOVES[p.mv] || "") + " " + esc(p.mv || "이동") + " " + mm + '분' + (p.md ? " · " + fmtDist(p.md) : "") + '</span>' : "") + warn + '</div>';
     }
-    return '<li class="stop' + (p.t ? " pend" : "") + (p.r ? " rsvd" : "") + (catOk(p) ? "" : " filtered") + '" data-id="' + p.id + '" style="--c:' + (CATS[p.c] || "#7a93a0") + '"' + (state.sel === p.id ? ' aria-current="true"' : "") + '>' +
+    return '<li class="stop' + (p.t ? " pend" : "") + (p.r ? " rsvd" : "") + (catOk(p) ? "" : " filtered") + '" data-id="' + p.id + '" style="--c:' + dayColor(p.day) + ';--cat:' + (CATS[p.c] || "#7a93a0") + '"' + (state.sel === p.id ? ' aria-current="true"' : "") + '>' +
       '<div class="time">' + (p.s ? esc(p.s) + (p.e ? '<small>~ ' + esc(p.e) + '</small>' : "") : '<span class="tbd">시간 미정</span>') + (p.r ? '<span class="rsvd-mark">✓ 예약됨</span>' : "") + '</div>' +
       '<div class="rail"><span class="num">' + (p.t ? "?" : nums[p.id]) + '</span></div>' +
       '<div class="body">' + tr +
@@ -787,7 +788,7 @@ function renderList() {
   }).join("");
 }
 function renderLegend() {
-  $("legend").innerHTML = Object.keys(CATS).map(function (k) { return '<span style="--c:' + CATS[k] + '"><i></i>' + k + '</span>'; }).join("");
+  $("legend").innerHTML = "";
 }
 /* ---------- 지도: 구글지도 키가 있으면 구글지도, 없으면 간이 지도 ---------- */
 /* 구글지도 API 키: 서버(/api/config)에서 받은 키를 먼저 쓰고, 없으면 아래 따옴표 안의 키를 씁니다. 파일만 열어 테스트할 때 여기에 붙여 넣으세요. */
@@ -840,13 +841,13 @@ function makeFallback() {
     }
     var order = {}; all.forEach(function (q, i) { order[q.id] = i + 1; });
     if (state.showSaved) savedList().filter(hasLL).filter(catOk).forEach(function (q) {
-      var x = X(q.lng), y = Y(q.lat), c = CATS[q.c] || "#7a93a0", sel = state.sel === q.id;
+      var x = X(q.lng), y = Y(q.lat), c = "#7a93a0", sel = state.sel === q.id;
       out.push('<g class="spin" data-sid="' + q.id + '"><title>' + esc(q.n) + '</title><circle cx="' + x + '" cy="' + y + '" r="' + (sel ? 11 : 8) + '" fill="#fff" stroke="' + c + '" stroke-width="3.5"/></g>');
     });
     list.forEach(function (q) {
       if (!catOk(q)) return;
-      var x = X(q.lng), y = Y(q.lat), c = CATS[q.c] || "#7a93a0", sel = state.sel === q.id;
-      if (sel) out.push('<circle cx="' + x + '" cy="' + y + '" r="16" fill="none" stroke="' + c + '" stroke-width="3"><animate attributeName="r" values="16;32" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".85;0" dur="1.6s" repeatCount="indefinite"/></circle>');
+      var x = X(q.lng), y = Y(q.lat), c = dayColor(state.day), sel = state.sel === q.id;
+      if (false) out.push('<circle cx="' + x + '" cy="' + y + '" r="16" fill="none" stroke="' + c + '" stroke-width="3"><animate attributeName="r" values="16;32" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".85;0" dur="1.6s" repeatCount="indefinite"/></circle>');
       var lw = Math.min(200, q.n.length * 12 + 20);
       out.push('<g class="pin" data-id="' + q.id + '"><title>' + esc(q.n) + '</title>' +
         '<circle cx="' + x + '" cy="' + y + '" r="' + (sel ? 17 : 14) + '" fill="' + c + '" stroke="#fff" stroke-width="3"/>' +
@@ -908,16 +909,18 @@ function makeGoogle() {
     var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL), meOn = me && nearTrip(list);
     all.forEach(function (q, i) {
       if (!hasLL(q) || !catOk(q)) return;
-      var sel = state.sel === q.id, c = CATS[q.c] || "#7a93a0";
+      var sel = state.sel === q.id, c = dayColor(state.day);
       var m = new google.maps.Marker({ map: map, position: { lat: q.lat, lng: q.lng }, title: q.n, zIndex: sel ? 999 : 10,
-        label: { text: String(i + 1), color: "#ffffff", fontWeight: "700", fontSize: "12px" },
-        icon: { path: google.maps.SymbolPath.CIRCLE, scale: sel ? 15 : 12, fillColor: c, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 } });
+        label: { text: String(i + 1), color: "#ffffff", fontWeight: "700", fontSize: sel ? "14px" : "12px" },
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: sel ? 17 : 12, fillColor: c, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: sel ? 4 : 3 } });
       m.addListener("click", function () { if (!state.adding) selectStop(q.id, true); });
-      if (sel && lastSel !== q.id) { m.setAnimation(google.maps.Animation.BOUNCE); setTimeout(function () { m.setAnimation(null); }, 1400); }
+      if (sel) overlays.push(new google.maps.Marker({ map: map, position: { lat: q.lat, lng: q.lng }, clickable: false, zIndex: 1000,
+        icon: { url: "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", labelOrigin: new google.maps.Point(0, -30) },
+        label: { text: q.n, color: "#ffffff", fontWeight: "700", fontSize: "12.5px", className: "pinlbl" } }));
       overlays.push(m);
     });
     if (state.showSaved) savedList().filter(hasLL).filter(catOk).forEach(function (q) {
-      var sel = state.sel === q.id, c = CATS[q.c] || "#7a93a0";
+      var sel = state.sel === q.id, c = "#7a93a0";
       var m = new google.maps.Marker({ map: map, position: { lat: q.lat, lng: q.lng }, title: q.n, zIndex: sel ? 900 : 5,
         icon: { path: google.maps.SymbolPath.CIRCLE, scale: sel ? 9 : 7, fillColor: "#ffffff", fillOpacity: 1, strokeColor: c, strokeWeight: 3.5 } });
       m.addListener("click", function () { if (!state.adding) selectSaved(q.id, true); });
