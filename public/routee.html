@@ -809,7 +809,7 @@ function renderMap() { if (mapApi) mapApi.refresh(); }
 function dayPts() { var d = dayOf(state.day); return d ? dayStops(d.id).filter(function (q) { return !q.t; }).filter(hasLL) : []; }
 
 function makeFallback() {
-  var host = $("map"), proj = null, tmp = null, res = [], rsel = -1, navPath = [];
+  var host = $("map"), proj = null, tmp = null, res = [], rsel = -1, navPath = [], navColor = "#1a73e8";
   function draw() {
     var W = host.clientWidth || 520, H = host.clientHeight || 520, pad = 54;
     var nvS = state.nav ? stops.filter(function (q) { return q.id === state.nav.id; })[0] : null;
@@ -845,7 +845,7 @@ function makeFallback() {
         out.push('<path d="M-6 -6 L6 0 L-6 6 Z" transform="translate(' + mx + ' ' + my + ') rotate(' + ang + ')" fill="' + rc + '" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>');
       }
     }
-    if (navPath.length > 1) out.push('<polyline points="' + navPath.map(function (q) { return X(q.lng) + "," + Y(q.lat); }).join(" ") + '" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="' + navPath.map(function (q) { return X(q.lng) + "," + Y(q.lat); }).join(" ") + '" fill="none" stroke="#1a73e8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>');
+    if (navPath.length > 1) out.push('<polyline points="' + navPath.map(function (q) { return X(q.lng) + "," + Y(q.lat); }).join(" ") + '" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="' + navPath.map(function (q) { return X(q.lng) + "," + Y(q.lat); }).join(" ") + '" fill="none" stroke="' + navColor + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>');
     if (meOn) {
       var mx0 = X(me.lng), my0 = Y(me.lat), ar = Math.min(Math.max((me.acc || 0) * s / 111320, 14), 90);
       out.push('<g><circle cx="' + mx0 + '" cy="' + my0 + '" r="' + ar + '" fill="#2f7de1" opacity=".12"/>' +
@@ -895,7 +895,7 @@ function makeFallback() {
     refresh: draw, fit: draw, resize: draw,
     setTemp: function (c) { tmp = c ? { lat: c.lat, lng: c.lng } : null; draw(); },
     setResults: function (l, sel) { res = l || []; rsel = (sel == null ? -1 : sel); draw(); },
-    setNav: function (path) { navPath = path || []; draw(); },
+    setNav: function (path, color) { navPath = path || []; navColor = color || "#1a73e8"; draw(); },
     navRoute: function (A, B, mode, when, mv) { var e = estimateRoute(A, B, mode === "WALKING" ? "도보" : mode === "DRIVING" ? "택시" : "지하철"); e.path = [A, B]; return Promise.resolve(e); },
     setPickMode: function () {},
     /* 간이 지도에서는 샘플 장소 안에서만 이름 검색이 됩니다. */
@@ -1015,13 +1015,13 @@ function makeGoogle() {
       if (sel >= 0 && list[sel]) { map.panTo({ lat: list[sel].lat, lng: list[sel].lng }); if ((map.getZoom() || 0) < 16) map.setZoom(16); }
       else if (list.length > 1) map.fitBounds(b, 60); else map.panTo({ lat: list[0].lat, lng: list[0].lng });
     },
-    setNav: function (path) {
+    setNav: function (path, color) {
       navOv.forEach(function (o) { o.setMap(null); }); navOv = [];
       if (!path || path.length < 2) return;
       var b = new google.maps.LatLngBounds();
       path.forEach(function (q) { b.extend(q); });
       navOv.push(new google.maps.Polyline({ map: map, clickable: false, path: path, strokeColor: "#ffffff", strokeOpacity: 1, strokeWeight: 10, zIndex: 20 }));
-      navOv.push(new google.maps.Polyline({ map: map, clickable: false, path: path, strokeColor: "#1a73e8", strokeOpacity: 1, strokeWeight: 6, zIndex: 21 }));
+      navOv.push(new google.maps.Polyline({ map: map, clickable: false, path: path, strokeColor: color || "#1a73e8", strokeOpacity: 1, strokeWeight: 6, zIndex: 21 }));
       map.fitBounds(b, 70);
     },
     /* 현재 위치 → 목적지 경로(선 좌표 포함) */
@@ -1208,7 +1208,7 @@ function navGo() {
     .catch(function (err) { var e = estimateRoute(me, st, N.mode === "WALKING" ? "도보" : N.mode === "DRIVING" ? "택시" : "지하철"); e.err = (err && err.message) || String(err || ""); e.path = [{ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }]; return e; })
     .then(function (r) {
       if (state.nav !== N || N.ver !== ver) return;
-      N.res = r; N.status = "ok"; mapApi.setNav(r.path); renderNav();
+      N.res = r; N.status = "ok"; mapApi.setNav(r.path, dayColor(st.day)); renderNav();
     });
 }
 function startNav(id) {
