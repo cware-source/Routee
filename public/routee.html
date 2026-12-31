@@ -812,7 +812,8 @@ function makeFallback() {
   var host = $("map"), proj = null, tmp = null, res = [], rsel = -1, navPath = [];
   function draw() {
     var W = host.clientWidth || 520, H = host.clientHeight || 520, pad = 54;
-    var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL);
+    var nvS = state.nav ? stops.filter(function (q) { return q.id === state.nav.id; })[0] : null;
+    var all = nvS ? [nvS] : (dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : []), list = all.filter(hasLL);
     var meOn = me && (state.nav || nearTrip(list));
     var pts = list.map(function (p) { return [p.lat, p.lng]; });
     res.forEach(function (r) { pts.push([r.lat, r.lng]); });
@@ -852,8 +853,8 @@ function makeFallback() {
         '<circle cx="' + mx0 + '" cy="' + my0 + '" r="8" fill="#2f7de1" stroke="#fff" stroke-width="3"/>' +
         '<text x="' + mx0 + '" y="' + (my0 + 25) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#2f7de1" stroke="var(--map-bg)" stroke-width="3" paint-order="stroke">내 위치</text></g>');
     }
-    var order = {}; all.forEach(function (q, i) { order[q.id] = i + 1; });
-    if (state.showSaved) savedList().filter(hasLL).filter(catOk).forEach(function (q) {
+    var order = {}; all.forEach(function (q, i) { order[q.id] = nvS ? "★" : i + 1; });
+    if (state.showSaved && !nvS) savedList().filter(hasLL).filter(catOk).forEach(function (q) {
       var x = X(q.lng), y = Y(q.lat), c = "#7a93a0", sel = state.sel === q.id;
       out.push('<g class="spin" data-sid="' + q.id + '"><title>' + esc(q.n) + '</title><circle cx="' + x + '" cy="' + y + '" r="' + (sel ? 11 : 8) + '" fill="#fff" stroke="' + c + '" stroke-width="3.5"/></g>');
     });
@@ -921,12 +922,13 @@ function makeGoogle() {
   }
   function draw() {
     overlays.forEach(function (o) { o.setMap(null); }); overlays = [];
-    var all = dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : [], list = all.filter(hasLL), meOn = me && (state.nav || nearTrip(list));
+    var nvS = state.nav ? stops.filter(function (q) { return q.id === state.nav.id; })[0] : null;
+    var all = nvS ? [nvS] : (dayOf(state.day) ? dayStops(state.day).filter(function (q) { return !q.t; }) : []), list = all.filter(hasLL), meOn = me && (state.nav || nearTrip(list));
     all.forEach(function (q, i) {
-      if (!hasLL(q) || !catOk(q)) return;
-      var sel = state.sel === q.id, c = dayColor(state.day);
+      if (!hasLL(q) || (!nvS && !catOk(q))) return;
+      var sel = state.sel === q.id, c = dayColor(nvS ? nvS.day : state.day);
       var m = new google.maps.Marker({ map: map, position: { lat: q.lat, lng: q.lng }, title: q.n, zIndex: sel ? 999 : 10,
-        label: { text: String(i + 1), color: "#ffffff", fontWeight: "700", fontSize: sel ? "14px" : "12px" },
+        label: { text: nvS ? "★" : String(i + 1), color: "#ffffff", fontWeight: "700", fontSize: sel ? "14px" : "12px" },
         icon: { path: google.maps.SymbolPath.CIRCLE, scale: sel ? 17 : 12, fillColor: c, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: sel ? 4 : 3 } });
       m.addListener("click", function () { if (!state.adding) selectStop(q.id, true); });
       if (sel) overlays.push(new google.maps.Marker({ map: map, position: { lat: q.lat, lng: q.lng }, clickable: false, zIndex: 1000,
@@ -934,14 +936,14 @@ function makeGoogle() {
         label: { text: q.n, color: "#ffffff", fontWeight: "700", fontSize: "12.5px", className: "pinlbl" } }));
       overlays.push(m);
     });
-    if (state.showSaved) savedList().filter(hasLL).filter(catOk).forEach(function (q) {
+    if (state.showSaved && !nvS) savedList().filter(hasLL).filter(catOk).forEach(function (q) {
       var sel = state.sel === q.id, c = "#7a93a0";
       var m = new google.maps.Marker({ map: map, position: { lat: q.lat, lng: q.lng }, title: q.n, zIndex: sel ? 900 : 5,
         icon: { path: google.maps.SymbolPath.CIRCLE, scale: sel ? 9 : 7, fillColor: "#ffffff", fillOpacity: 1, strokeColor: c, strokeWeight: 3.5 } });
       m.addListener("click", function () { if (!state.adding) selectSaved(q.id, true); });
       overlays.push(m);
     });
-    var rc = dayColor(state.day);
+    var rc = dayColor(nvS ? nvS.day : state.day);
     for (var i = 1; i < list.length; i++) {
       var seg = [{ lat: list[i - 1].lat, lng: list[i - 1].lng }, { lat: list[i].lat, lng: list[i].lng }];
       overlays.push(new google.maps.Polyline({ map: map, clickable: false, path: seg, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeWeight: 9, zIndex: 1 }));
@@ -1213,7 +1215,7 @@ function startNav(id) {
   var st = stops.find(function (q) { return q.id === id; });
   if (!st || !hasLL(st)) { toast("이 일정은 좌표가 없어 길찾기를 쓸 수 없어요."); return; }
   if (!state.nav || state.nav.id !== id) state.nav = { id: id, mode: (state.nav && state.nav.mode) || "TRANSIT", status: "loading" };
-  setMapOpen(true); renderNav();
+  setMapOpen(true); renderNav(); renderMap();
   if (me) { navGo(); return; }
   if (!navigator.geolocation) { state.nav = null; renderNav(); toast("이 브라우저에서는 위치 기능을 쓸 수 없어요."); return; }
   toast("현재 위치를 확인하는 중이에요…");
@@ -1221,10 +1223,10 @@ function startNav(id) {
   var tries = 0, iv = setInterval(function () {
     tries++;
     if (me) { clearInterval(iv); navGo(); }
-    else if (tries > 40 || watchId === null || !state.nav) { clearInterval(iv); if (state.nav && !me) { state.nav = null; mapApi.setNav(null); renderNav(); } }
+    else if (tries > 40 || watchId === null || !state.nav) { clearInterval(iv); if (state.nav && !me) { state.nav = null; mapApi.setNav(null); renderNav(); renderMap(); } }
   }, 500);
 }
-function stopNav() { state.nav = null; if (mapApi) mapApi.setNav(null); renderNav(); }
+function stopNav() { state.nav = null; if (mapApi) mapApi.setNav(null); renderNav(); renderMap(); }
 
 /* ---------- 토스트 ---------- */
 var tt = null;
