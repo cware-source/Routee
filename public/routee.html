@@ -1051,7 +1051,7 @@ function makeGoogle() {
       if (!google.maps.importLibrary) return Promise.reject(new Error("no lib"));
       return google.maps.importLibrary("routes").then(function (lib) {
         var first = (lib.Route && lib.Route.computeRoutes) ? viaNew(lib) : Promise.reject(new Error("no Route"));
-        return first.catch(function () { return viaLegacy(lib); });
+        return first.catch(function (e1) { return viaLegacy(lib).catch(function (e2) { throw new Error("Routes: " + ((e1 && e1.message) || e1) + " / Directions: " + ((e2 && e2.message) || e2)); }); });
       });
     },
     /* 이동 시간: Routes 라이브러리(새 방식) → 안 되면 Directions(기존 방식) → 그래도 안 되면 대략 추정 */
@@ -1191,7 +1191,7 @@ function renderNav() {
   var st = stops.find(function (q) { return q.id === N.id; });
   var body = N.status === "loading" ? '<div class="ns">경로 찾는 중…</div>'
     : N.status === "error" ? '<div class="ns" style="font-size:14px">' + esc(N.msg) + '</div>'
-    : '<div class="ns">' + N.res.min + '분<small>' + (N.res.m ? fmtDist(N.res.m) : "") + (N.res.src === "est" ? " · 대략" : "") + '</small></div>';
+    : '<div class="ns">' + N.res.min + '분<small>' + (N.res.m ? fmtDist(N.res.m) : "") + (N.res.src === "est" ? " · 대략" : "") + '</small></div>' + (N.res.src === "est" && N.res.err ? '<div style="font-size:11.5px;color:#d92d20;margin-top:3px;word-break:break-all">실제 경로를 받지 못해 직선으로 표시했어요. (' + esc(N.res.err.slice(0, 140)) + ')</div>' : "");
   c.innerHTML = '<div class="nt"><span>현재 위치 → ' + esc(st ? st.n : "") + '</span><button type="button" class="nx" data-act="nav-off" aria-label="길찾기 끄기">✕</button></div>' + body +
     '<div class="nm">' + NAVM.map(function (m) { return '<button type="button" data-act="nav-mode" data-m="' + m[0] + '" aria-pressed="' + (N.mode === m[0]) + '">' + m[1] + '</button>'; }).join("") +
     (st && hasLL(st) && me ? '<a href="https://www.google.com/maps/dir/?api=1&origin=' + me.lat + ',' + me.lng + '&destination=' + st.lat + ',' + st.lng + '&travelmode=' + N.mode.toLowerCase().replace("driving", "driving").replace("walking", "walking") + '" target="_blank" rel="noopener">구글지도에서 열기</a>' : "") + '</div>';
@@ -1205,7 +1205,7 @@ function navGo() {
   N.status = "loading"; renderNav();
   var ver = N.ver = (N.ver || 0) + 1;
   mapApi.navRoute({ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }, N.mode, N.mode === "TRANSIT" ? new Date() : null)
-    .catch(function () { var e = estimateRoute(me, st, N.mode === "WALKING" ? "도보" : N.mode === "DRIVING" ? "택시" : "지하철"); e.path = [{ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }]; return e; })
+    .catch(function (err) { var e = estimateRoute(me, st, N.mode === "WALKING" ? "도보" : N.mode === "DRIVING" ? "택시" : "지하철"); e.err = (err && err.message) || String(err || ""); e.path = [{ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }]; return e; })
     .then(function (r) {
       if (state.nav !== N || N.ver !== ver) return;
       N.res = r; N.status = "ok"; mapApi.setNav(r.path); renderNav();
