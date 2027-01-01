@@ -855,6 +855,7 @@ function makeFallback() {
       var mx0 = X(me.lng), my0 = Y(me.lat), ar = Math.min(Math.max((me.acc || 0) * s / 111320, 14), 90);
       out.push('<g><circle cx="' + mx0 + '" cy="' + my0 + '" r="' + ar + '" fill="#2f7de1" opacity=".12"/>' +
         '<circle cx="' + mx0 + '" cy="' + my0 + '" r="10" fill="none" stroke="#2f7de1" stroke-width="2"><animate attributeName="r" values="10;26" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".7;0" dur="1.8s" repeatCount="indefinite"/></circle>' +
+        (heading != null ? '<path transform="translate(' + mx0 + ' ' + my0 + ') rotate(' + heading + ')" d="M0 0 L-17 -34 A38 38 0 0 1 17 -34 Z" fill="#2f7de1" opacity=".3"/>' : "") +
         '<circle cx="' + mx0 + '" cy="' + my0 + '" r="8" fill="#2f7de1" stroke="#fff" stroke-width="3"/>' +
         '<text x="' + mx0 + '" y="' + (my0 + 25) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#2f7de1" stroke="var(--map-bg)" stroke-width="3" paint-order="stroke">내 위치</text></g>');
     }
@@ -959,7 +960,7 @@ function makeGoogle() {
     if (meOn) {
       overlays.push(new google.maps.Circle({ map: map, center: { lat: me.lat, lng: me.lng }, radius: Math.max(me.acc || 0, 15), fillColor: "#2f7de1", fillOpacity: 0.12, strokeWeight: 0, clickable: false }));
       overlays.push(new google.maps.Marker({ map: map, position: { lat: me.lat, lng: me.lng }, title: "내 위치", zIndex: 500,
-        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: "#2f7de1", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 } }));
+        icon: heading != null ? { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, rotation: heading, fillColor: "#2f7de1", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2.5 } : { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: "#2f7de1", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 } }));
     }
   }
   map.addListener("click", function (e) {
@@ -1024,14 +1025,14 @@ function makeGoogle() {
       if (sel >= 0 && list[sel]) { map.panTo({ lat: list[sel].lat, lng: list[sel].lng }); if ((map.getZoom() || 0) < 16) map.setZoom(16); }
       else if (list.length > 1) map.fitBounds(b, 60); else map.panTo({ lat: list[0].lat, lng: list[0].lng });
     },
-    setNav: function (path, color) {
+    setNav: function (path, color, keep) {
       navOv.forEach(function (o) { o.setMap(null); }); navOv = [];
       if (!path || path.length < 2) return;
       var b = new google.maps.LatLngBounds();
       path.forEach(function (q) { b.extend(q); });
       navOv.push(new google.maps.Polyline({ map: map, clickable: false, path: path, strokeColor: "#ffffff", strokeOpacity: 1, strokeWeight: 10, zIndex: 20 }));
       navOv.push(new google.maps.Polyline({ map: map, clickable: false, path: path, strokeColor: color || "#1a73e8", strokeOpacity: 1, strokeWeight: 6, zIndex: 21 }));
-      map.fitBounds(b, 70);
+      if (!keep) map.fitBounds(b, 70);
     },
     /* 현재 위치 → 목적지 경로(선 좌표 포함) */
     navRoute: function (A, B, mode, when) {
@@ -1163,7 +1164,31 @@ function selectStop(id, scroll) {
 }
 
 /* ---------- 내 위치 ---------- */
-var me = null, watchId = null;
+var me = null, watchId = null, heading = null, hdOn = false, hdLast = 0;
+function onHeading(h) {
+  if (h == null || isNaN(h)) return;
+  h = (h + 360) % 360;
+  var now = Date.now();
+  if (heading != null) { var d = Math.abs(h - heading); if (d > 180) d = 360 - d; if (d < 6 || now - hdLast < 400) return; }
+  heading = Math.round(h); hdLast = now;
+  if (me) renderMap();
+}
+function startHeading() {
+  if (hdOn) return;
+  function bind() {
+    hdOn = true;
+    window.addEventListener("deviceorientationabsolute", function (e) { if (e.absolute && e.alpha != null) onHeading(360 - e.alpha); }, true);
+    window.addEventListener("deviceorientation", function (e) {
+      if (e.webkitCompassHeading != null) onHeading(e.webkitCompassHeading);
+      else if (e.absolute && e.alpha != null) onHeading(360 - e.alpha);
+    }, true);
+  }
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") {
+      DeviceOrientationEvent.requestPermission().then(function (r) { if (r === "granted") bind(); }).catch(function () {});
+    } else if (window.DeviceOrientationEvent) bind();
+  } catch (e) {}
+}
 function hav(a, b, c, d) {
   var R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r * Math.cos((a + c) / 2 * r);
   return R * Math.sqrt(x * x + y * y);
@@ -1175,14 +1200,18 @@ function nearTrip(list) {
 }
 function locOff() {
   if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
-  watchId = null; me = null; $("btn-loc").setAttribute("aria-pressed", "false"); renderMap();
+  watchId = null; me = null; heading = null; $("btn-loc").setAttribute("aria-pressed", "false"); renderMap();
 }
 function locOn() {
   if (!navigator.geolocation) { toast("이 브라우저에서는 위치 기능을 쓸 수 없어요."); return; }
   var first = true;
+  startHeading();
   $("btn-loc").setAttribute("aria-pressed", "true");
   watchId = navigator.geolocation.watchPosition(function (pos) {
     me = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+    if (!hdOn && pos.coords.heading != null && pos.coords.speed > 0.5) heading = Math.round(pos.coords.heading);
+    var N = state.nav;
+    if (N && N.res && N.from && Date.now() - N.at > 8000 && hav(me.lat, me.lng, N.from.lat, N.from.lng) > 25) setTimeout(function () { navGo(true); }, 0);
     var d = dayOf(state.day), list = d ? dayStops(d.id).filter(function (q) { return !q.t; }).filter(hasLL) : [];
     if (first && list.length && !nearTrip(list)) toast("현재 위치가 이 동선에서 멀어 지도에는 표시되지 않아요. 여행지에서 켜면 보여요.");
     first = false; renderMap();
@@ -1206,18 +1235,20 @@ function renderNav() {
     (st && hasLL(st) && me ? '<a href="https://www.google.com/maps/dir/?api=1&origin=' + me.lat + ',' + me.lng + '&destination=' + st.lat + ',' + st.lng + '&travelmode=' + N.mode.toLowerCase().replace("driving", "driving").replace("walking", "walking") + '" target="_blank" rel="noopener">구글지도에서 열기</a>' : "") + '</div>';
   c.hidden = false;
 }
-function navGo() {
+function navGo(quiet) {
   var N = state.nav; if (!N) return;
   var st = stops.find(function (q) { return q.id === N.id; });
   if (!st || !hasLL(st)) { toast("이 일정은 좌표가 없어 길찾기를 쓸 수 없어요."); stopNav(); return; }
   if (!me) { N.status = "loading"; renderNav(); return; }
-  N.status = "loading"; renderNav();
+  N.from = { lat: me.lat, lng: me.lng }; N.at = Date.now();
+  if (!quiet) { N.status = "loading"; renderNav(); }
   var ver = N.ver = (N.ver || 0) + 1;
   mapApi.navRoute({ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }, N.mode, N.mode === "TRANSIT" ? new Date() : null)
     .catch(function (err) { var e = estimateRoute(me, st, N.mode === "WALKING" ? "도보" : N.mode === "DRIVING" ? "택시" : "지하철"); e.err = (err && err.message) || String(err || ""); e.path = [{ lat: me.lat, lng: me.lng }, { lat: st.lat, lng: st.lng }]; return e; })
     .then(function (r) {
       if (state.nav !== N || N.ver !== ver) return;
-      N.res = r; N.status = "ok"; mapApi.setNav(r.path, dayColor(st.day)); renderNav();
+      if (quiet && r.src === "est" && N.res && N.res.src !== "est") return;
+      N.res = r; N.status = "ok"; mapApi.setNav(r.path, dayColor(st.day), quiet); renderNav();
     });
 }
 function startNav(id) {
