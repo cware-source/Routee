@@ -186,6 +186,10 @@ body.hide-map.hide-saved .grid { grid-template-columns: minmax(0, 1fr); grid-tem
 .chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--ink); font-weight: 600; }
 .chk input { accent-color: var(--sky); width: 15px; height: 15px; }
 .locbtn { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+body.mapfull { overflow: hidden; }
+body.mapfull .mapcol { position: fixed !important; inset: 0; z-index: 70; height: 100% !important; max-height: none; border-radius: 0 !important; }
+body.mapfull .mapwrap { flex: 1; height: auto !important; }
+.mapfullx { position: absolute; top: 10px; left: 10px; z-index: 6; border: 0; background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; font-size: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.3); cursor: pointer; }
 .navcard { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.2); padding: 10px 12px; font-size: 13.5px; }
 .navcard .nt { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; font-weight: 700; }
 .navcard .ns { margin-top: 4px; font-size: 18px; font-weight: 800; }
@@ -430,6 +434,7 @@ body.ro .searchrow, body.ro .racts, body.ro [data-act="sv-add"], body.ro [data-a
       <div class="mapwrap">
         <div id="gmap" hidden></div>
         <div id="map"></div>
+        <button class="mapfullx" id="mapfull-x" type="button" hidden>✕ 닫기</button>
         <div class="navcard" id="navcard" hidden></div>
         <span class="mapnote" id="mapnote">간이 지도 · 구글지도 키를 연결하면 실제 지도로 바뀝니다</span>
       </div>
@@ -885,6 +890,7 @@ function makeFallback() {
     host.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="하루 동선 지도">' + out.join("") + '</svg>';
   }
   host.addEventListener("click", function (e) {
+    if (!state.adding && state.nav && !document.body.classList.contains("mapfull") && !e.target.closest(".pin, .rpin, .spin")) { setMapFull(true); return; }
     if (!state.adding || !proj || e.target.closest(".pin, .rpin, .spin")) return;
     var svg = host.querySelector("svg"); if (!svg) return;
     var r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -956,7 +962,10 @@ function makeGoogle() {
         icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: "#2f7de1", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 } }));
     }
   }
-  map.addListener("click", function (e) { onMapPick(e.latLng.lat(), e.latLng.lng()); });
+  map.addListener("click", function (e) {
+    if (state.adding) { onMapPick(e.latLng.lat(), e.latLng.lng()); return; }
+    if (state.nav && !document.body.classList.contains("mapfull")) setMapFull(true);
+  });
   draw(); fit(); sig = signature(); fitDay = state.day;
   return {
     refresh: function () {
@@ -1192,7 +1201,7 @@ function renderNav() {
   var body = N.status === "loading" ? '<div class="ns">경로 찾는 중…</div>'
     : N.status === "error" ? '<div class="ns" style="font-size:14px">' + esc(N.msg) + '</div>'
     : '<div class="ns">' + N.res.min + '분<small>' + (N.res.m ? fmtDist(N.res.m) : "") + (N.res.src === "est" ? " · 대략" : "") + '</small></div>' + (N.res.src === "est" && N.res.err ? '<div style="font-size:11.5px;color:#d92d20;margin-top:3px;word-break:break-all">실제 경로를 받지 못해 직선으로 표시했어요. (' + esc(N.res.err.slice(0, 140)) + ')</div>' : "");
-  c.innerHTML = '<div class="nt"><span>현재 위치 → ' + esc(st ? st.n : "") + '</span><button type="button" class="nx" data-act="nav-off" aria-label="길찾기 끄기">✕</button></div>' + body +
+  c.innerHTML = '<div class="nt"><span>현재 위치 → ' + esc(st ? st.n : "") + '</span><span><button type="button" class="nx" data-act="nav-full" aria-label="크게 보기">⤢</button><button type="button" class="nx" data-act="nav-off" aria-label="길찾기 끄기">✕</button></span></div>' + body +
     '<div class="nm">' + NAVM.map(function (m) { return '<button type="button" data-act="nav-mode" data-m="' + m[0] + '" aria-pressed="' + (N.mode === m[0]) + '">' + m[1] + '</button>'; }).join("") +
     (st && hasLL(st) && me ? '<a href="https://www.google.com/maps/dir/?api=1&origin=' + me.lat + ',' + me.lng + '&destination=' + st.lat + ',' + st.lng + '&travelmode=' + N.mode.toLowerCase().replace("driving", "driving").replace("walking", "walking") + '" target="_blank" rel="noopener">구글지도에서 열기</a>' : "") + '</div>';
   c.hidden = false;
@@ -1226,7 +1235,15 @@ function startNav(id) {
     else if (tries > 40 || watchId === null || !state.nav) { clearInterval(iv); if (state.nav && !me) { state.nav = null; mapApi.setNav(null); renderNav(); renderMap(); } }
   }, 500);
 }
-function stopNav() { state.nav = null; if (mapApi) mapApi.setNav(null); renderNav(); renderMap(); }
+function setMapFull(on) {
+  document.body.classList.toggle("mapfull", !!on); $("mapfull-x").hidden = !on;
+  setTimeout(function () {
+    if (mapApi && mapApi.resize) mapApi.resize();
+    if (state.nav && state.nav.res && mapApi && mapApi.setNav) mapApi.setNav(state.nav.res.path, dayColor((stops.find(function (q) { return q.id === state.nav.id; }) || {}).day));
+  }, 60);
+}
+function stopNav() {
+  if (document.body.classList.contains("mapfull")) setMapFull(false); state.nav = null; if (mapApi) mapApi.setNav(null); renderNav(); renderMap(); }
 
 /* ---------- 토스트 ---------- */
 var tt = null;
@@ -1991,6 +2008,8 @@ function initGroups() {
   if (curGroup()) syncPull(true);
   $("btn-stop").addEventListener("click", function () { if (!sortedDays().length) openDay(null); else startAdd(); });
   $("quick").addEventListener("click", function () { startAdd(); });
+  $("mapfull-x").addEventListener("click", function () { setMapFull(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.body.classList.contains("mapfull")) setMapFull(false); });
   $("btn-nav").addEventListener("click", function () {
     if (state.nav) { stopNav(); return; }
     var id = state.sel && stops.some(function (q) { return q.id === state.sel && hasLL(q) && q.day !== SAVED; }) ? state.sel : null;
@@ -2006,6 +2025,7 @@ function initGroups() {
       var a = b.dataset.act;
       if (a === "nav") { e.preventDefault(); startNav(b.dataset.id); }
       else if (a === "nav-off") stopNav();
+      else if (a === "nav-full") setMapFull(true);
       else if (a === "nav-mode") { if (state.nav) { state.nav.mode = b.dataset.m; navGo(); } }
       else if (a === "edit") openStop(stops.find(function (s) { return s.id === b.dataset.id; }));
       else if (a === "del") askDelete("stop", b.dataset.id);
